@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cpsharing.mapper.DeviceMapper">
+
+    <resultMap id="DeviceMap" type="com.cpsharing.entity.Device">
+        <id property="id" column="id"/>
+        <result property="deviceNo" column="device_no"/>
+        <result property="stationId" column="station_id"/>
+        <result property="chargeType" column="charge_type"/>
+        <result property="powerKw" column="power_kw"/>
+        <result property="gunCount" column="gun_count"/>
+        <result property="status" column="status"/>
+        <result property="createTime" column="create_time"/>
+        <result property="stationName" column="station_name"/>
+    </resultMap>
+
+    <sql id="whereClause">
+        <where>
+            <if test="q.stationId != null">AND d.station_id = #{q.stationId}</if>
+            <if test="q.chargeType != null and q.chargeType != ''">AND d.charge_type = #{q.chargeType}</if>
+            <if test="q.status != null">AND d.status = #{q.status}</if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultMap="DeviceMap">
+        SELECT d.*, s.name AS station_name
+        FROM device d LEFT JOIN station s ON d.station_id = s.id
+        <include refid="whereClause"/>
+        ORDER BY d.id DESC
+        LIMIT #{q.size} OFFSET #{q.offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM device d
+        <include refid="whereClause"/>
+    </select>
+
+    <select id="selectById" resultMap="DeviceMap">
+        SELECT d.*, s.name AS station_name
+        FROM device d LEFT JOIN station s ON d.station_id = s.id
+        WHERE d.id = #{id}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO device (device_no, station_id, charge_type, power_kw, gun_count, status, create_time)
+        VALUES (#{deviceNo}, #{stationId}, #{chargeType}, #{powerKw}, #{gunCount}, #{status}, NOW())
+    </insert>
+
+    <update id="update">
+        UPDATE device
+        SET device_no = #{deviceNo}, station_id = #{stationId}, charge_type = #{chargeType},
+            power_kw = #{powerKw}, gun_count = #{gunCount}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE device SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <insert id="insertStatusLog">
+        INSERT INTO device_status_log (device_id, from_status, to_status, operator_id, remark, change_time)
+        VALUES (#{deviceId}, #{fromStatus}, #{toStatus}, #{operatorId}, #{remark}, NOW())
+    </insert>
+
+    <select id="countGroupByStatus" resultType="java.util.Map">
+        SELECT status, COUNT(*) AS num FROM device GROUP BY status
+    </select>
+
+    <select id="countByStation" resultType="java.util.Map">
+        SELECT s.name AS stationName,
+               COUNT(d.id) AS total,
+               SUM(CASE WHEN d.status = 0 THEN 1 ELSE 0 END) AS idle
+        FROM station s LEFT JOIN device d ON s.id = d.station_id
+        GROUP BY s.id, s.name
+        ORDER BY s.id
+    </select>
+</mapper>

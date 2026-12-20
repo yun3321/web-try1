@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cpsharing.mapper.ChargingOrderMapper">
+
+    <resultMap id="OrdMap" type="com.cpsharing.entity.ChargingOrder">
+        <id property="id" column="id"/>
+        <result property="orderNo" column="order_no"/>
+        <result property="userId" column="user_id"/>
+        <result property="deviceId" column="device_id"/>
+        <result property="stationId" column="station_id"/>
+        <result property="reservationId" column="reservation_id"/>
+        <result property="startTime" column="start_time"/>
+        <result property="endTime" column="end_time"/>
+        <result property="powerKwh" column="power_kwh"/>
+        <result property="durationMin" column="duration_min"/>
+        <result property="elecFee" column="elec_fee"/>
+        <result property="serviceFee" column="service_fee"/>
+        <result property="totalFee" column="total_fee"/>
+        <result property="priceType" column="price_type"/>
+        <result property="status" column="status"/>
+        <result property="payTime" column="pay_time"/>
+        <result property="createTime" column="create_time"/>
+        <result property="deviceNo" column="device_no"/>
+        <result property="stationName" column="station_name"/>
+        <result property="userName" column="user_name"/>
+    </resultMap>
+
+    <sql id="joinCols">
+        o.*, d.device_no, s.name AS station_name, u.real_name AS user_name
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO charging_order (order_no, user_id, device_id, station_id, reservation_id,
+            start_time, status, create_time)
+        VALUES (#{orderNo}, #{userId}, #{deviceId}, #{stationId}, #{reservationId},
+            #{startTime}, #{status}, NOW())
+    </insert>
+
+    <select id="selectById" resultMap="OrdMap">
+        SELECT <include refid="joinCols"/>
+        FROM charging_order o
+        LEFT JOIN device d ON o.device_id = d.id
+        LEFT JOIN station s ON o.station_id = s.id
+        LEFT JOIN sys_user u ON o.user_id = u.id
+        WHERE o.id = #{id}
+    </select>
+
+    <select id="selectRunningByDevice" resultMap="OrdMap">
+        SELECT <include refid="joinCols"/>
+        FROM charging_order o
+        LEFT JOIN device d ON o.device_id = d.id
+        LEFT JOIN station s ON o.station_id = s.id
+        LEFT JOIN sys_user u ON o.user_id = u.id
+        WHERE o.device_id = #{deviceId} AND o.status = 0
+        ORDER BY o.id DESC LIMIT 1
+    </select>
+
+    <select id="selectRunningByUser" resultMap="OrdMap">
+        SELECT <include refid="joinCols"/>
+        FROM charging_order o
+        LEFT JOIN device d ON o.device_id = d.id
+        LEFT JOIN station s ON o.station_id = s.id
+        LEFT JOIN sys_user u ON o.user_id = u.id
+        WHERE o.user_id = #{userId} AND o.status = 0
+        ORDER BY o.id DESC LIMIT 1
+    </select>
+
+    <select id="selectByUser" resultMap="OrdMap">
+        SELECT <include refid="joinCols"/>
+        FROM charging_order o
+        LEFT JOIN device d ON o.device_id = d.id
+        LEFT JOIN station s ON o.station_id = s.id
+        LEFT JOIN sys_user u ON o.user_id = u.id
+        WHERE o.user_id = #{userId}
+        ORDER BY o.id DESC
+    </select>
+
+    <select id="selectAll" resultMap="OrdMap">
+        SELECT <include refid="joinCols"/>
+        FROM charging_order o
+        LEFT JOIN device d ON o.device_id = d.id
+        LEFT JOIN station s ON o.station_id = s.id
+        LEFT JOIN sys_user u ON o.user_id = u.id
+        <where>
+            <if test="status != null">o.status = #{status}</if>
+            <if test="stationId != null">AND o.station_id = #{stationId}</if>
+        </where>
+        ORDER BY o.id DESC
+        LIMIT 200
+    </select>
+
+    <update id="finishOrder">
+        UPDATE charging_order
+        SET end_time = #{endTime}, power_kwh = #{powerKwh}, duration_min = #{durationMin},
+            elec_fee = #{elecFee}, service_fee = #{serviceFee}, total_fee = #{totalFee},
+            price_type = #{priceType}, status = #{status}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE charging_order SET status = #{status}, pay_time = #{payTime} WHERE id = #{id}
+    </update>
+
+    <select id="statDaily" resultType="java.util.Map">
+        SELECT DATE_FORMAT(start_time, '%m-%d') AS day,
+               IFNULL(SUM(power_kwh), 0) AS kwh,
+               IFNULL(SUM(total_fee), 0) AS fee
+        FROM charging_order
+        WHERE status = 2 AND start_time &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE(start_time)
+        ORDER BY DATE(start_time)
+    </select>
+
+    <select id="statByStation" resultType="java.util.Map">
+        SELECT s.name AS stationName,
+               IFNULL(SUM(o.power_kwh), 0) AS kwh,
+               IFNULL(SUM(o.total_fee), 0) AS fee,
+               COUNT(o.id) AS orders
+        FROM station s LEFT JOIN charging_order o ON s.id = o.station_id AND o.status = 2
+        GROUP BY s.id, s.name
+        ORDER BY s.id
+    </select>
+
+    <select id="statByPriceType" resultType="java.util.Map">
+        SELECT price_type AS priceType,
+               IFNULL(SUM(power_kwh), 0) AS kwh,
+               IFNULL(SUM(total_fee), 0) AS fee
+        FROM charging_order
+        WHERE status = 2 AND price_type IS NOT NULL
+        GROUP BY price_type
+    </select>
+
+    <select id="statSummary" resultType="java.util.Map">
+        SELECT IFNULL(SUM(CASE WHEN status = 2 THEN power_kwh ELSE 0 END), 0) AS totalKwh,
+               IFNULL(SUM(CASE WHEN status = 2 THEN total_fee ELSE 0 END), 0) AS totalFee,
+               IFNULL(SUM(CASE WHEN status = 2 THEN 1 ELSE 0 END), 0) AS paidOrders,
+               IFNULL(SUM(CASE WHEN status = 0 THEN 1 ELSE 0 END), 0) AS runningOrders
+        FROM charging_order
+    </select>
+</mapper>

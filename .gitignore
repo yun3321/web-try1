@@ -1,0 +1,12 @@
+# 编译产物
+target/
+# IDE 配置
+.idea/
+*.iml
+# 运行日志
+*.log
+# 本地上传目录
+uploads/
+# 系统临时文件
+.DS_Store
+Thumbs.db

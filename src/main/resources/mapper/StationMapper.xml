@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cpsharing.mapper.StationMapper">
+
+    <resultMap id="StationMap" type="com.cpsharing.entity.Station">
+        <id property="id" column="id"/>
+        <result property="name" column="name"/>
+        <result property="address" column="address"/>
+        <result property="longitude" column="longitude"/>
+        <result property="latitude" column="latitude"/>
+        <result property="operatorName" column="operator_name"/>
+        <result property="openTime" column="open_time"/>
+        <result property="status" column="status"/>
+        <result property="createTime" column="create_time"/>
+        <result property="distanceKm" column="distance_km"/>
+        <result property="deviceTotal" column="device_total"/>
+        <result property="deviceIdle" column="device_idle"/>
+    </resultMap>
+
+    <!-- 距离用 Haversine 公式在 SQL 里算，分页才准确 -->
+    <sql id="baseColumns">
+        s.id, s.name, s.address, s.longitude, s.latitude, s.operator_name, s.open_time,
+        s.status, s.create_time,
+        (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id) AS device_total,
+        (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id AND d.status = 0) AS device_idle
+    </sql>
+
+    <sql id="whereClause">
+        <where>
+            <if test="q.keyword != null and q.keyword != ''">
+                AND (s.name LIKE CONCAT('%', #{q.keyword}, '%')
+                     OR s.address LIKE CONCAT('%', #{q.keyword}, '%'))
+            </if>
+            <if test="q.status != null">
+                AND s.status = #{q.status}
+            </if>
+            <if test="q.stationId != null">
+                AND s.id = #{q.stationId}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultMap="StationMap">
+        SELECT <include refid="baseColumns"/>
+        <if test="q.lat != null and q.lng != null">
+            , (6371 * 2 * ASIN(SQRT(
+                 POWER(SIN(RADIANS(#{q.lat} - s.latitude) / 2), 2) +
+                 COS(RADIANS(#{q.lat})) * COS(RADIANS(s.latitude)) *
+                 POWER(SIN(RADIANS(#{q.lng} - s.longitude) / 2), 2)))) AS distance_km
+        </if>
+        FROM station s
+        <include refid="whereClause"/>
+        <choose>
+            <when test="q.lat != null and q.lng != null">ORDER BY distance_km ASC</when>
+            <otherwise>ORDER BY s.id DESC</otherwise>
+        </choose>
+        LIMIT #{q.size} OFFSET #{q.offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM station s
+        <include refid="whereClause"/>
+    </select>
+
+    <select id="selectById" resultMap="StationMap">
+        SELECT <include refid="baseColumns"/>
+        FROM station s WHERE s.id = #{id}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO station (name, address, longitude, latitude, operator_name, open_time, status, create_time)
+        VALUES (#{name}, #{address}, #{longitude}, #{latitude}, #{operatorName}, #{openTime},
+                COALESCE(#{status}, 1), NOW())
+    </insert>
+
+    <update id="update">
+        UPDATE station
+        SET name = #{name}, address = #{address}, longitude = #{longitude}, latitude = #{latitude},
+            operator_name = #{operatorName}, open_time = #{openTime}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE station SET status = #{status} WHERE id = #{id}
+    </update>
+</mapper>

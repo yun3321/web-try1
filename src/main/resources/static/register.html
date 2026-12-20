@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>充电桩共享服务平台 - 车主注册</title>
+    <style>
+        body { font-family: "Microsoft YaHei", sans-serif; background: #eef3f8; display: flex;
+               align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+        .box { background: #fff; padding: 32px 40px; border-radius: 10px; width: 360px;
+               box-shadow: 0 4px 18px rgba(0,0,0,.08); }
+        h2 { margin: 0 0 6px; font-size: 20px; color: #1f3a93; }
+        p.tip { color: #888; font-size: 12px; margin: 0 0 18px; }
+        label { display: block; color: #555; font-size: 13px; margin: 0 0 5px; }
+        input { width: 100%; box-sizing: border-box; padding: 10px; margin-bottom: 12px;
+                border: 1px solid #d0d7e2; border-radius: 6px; font-size: 14px; }
+        button { width: 100%; padding: 11px; background: #1f3a93; color: #fff; border: none;
+                 border-radius: 6px; font-size: 15px; cursor: pointer; }
+        #msg { font-size: 13px; min-height: 18px; margin-bottom: 6px; color: #c00; }
+        #msg.ok { color: #1b7a43; }
+        .footer { text-align: center; font-size: 12px; color: #888; margin: 14px 0 0; }
+        .footer a { color: #1f3a93; font-weight: 600; text-decoration: none; }
+    </style>
+</head>
+<body>
+<div class="box">
+    <h2>车主注册</h2>
+    <p class="tip">公开注册只产生车主账号，平台管理员和站点管理员由后台创建</p>
+    <div id="msg"></div>
+    <label for="username">用户名</label>
+    <input id="username" placeholder="4-20 位字母、数字或下划线">
+    <label for="realName">姓名</label>
+    <input id="realName" placeholder="请输入真实姓名">
+    <label for="phone">手机号</label>
+    <input id="phone" placeholder="请输入手机号">
+    <label for="password">密码</label>
+    <input id="password" type="password" placeholder="6~64 位，须含字母和数字">
+    <label for="password2">确认密码</label>
+    <input id="password2" type="password" placeholder="请再次输入密码">
+    <button onclick="register()">注 册</button>
+    <p class="footer">已有账号？<a href="/login.html">返回登录</a></p>
+</div>
+<script>
+    function showMsg(text, ok) {
+        const msg = document.getElementById('msg');
+        msg.innerText = text;
+        msg.className = ok ? 'ok' : '';
+    }
+
+    async function register() {
+        const body = {
+            username: document.getElementById('username').value.trim(),
+            realName: document.getElementById('realName').value.trim(),
+            phone: document.getElementById('phone').value.trim(),
+            password: document.getElementById('password').value
+        };
+        const password2 = document.getElementById('password2').value;
+        if (!body.username || !body.realName || !body.phone || !body.password) {
+            showMsg('请填写完整的注册信息');
+            return;
+        }
+        if (!/^[A-Za-z0-9_]{4,20}$/.test(body.username)) {
+            showMsg('用户名必须为 4-20 位字母、数字或下划线');
+            return;
+        }
+        if (!/^1\d{10}$/.test(body.phone)) {
+            showMsg('请输入正确的手机号');
+            return;
+        }
+        if (body.password.length < 6 || body.password.length > 64) {
+            showMsg('密码长度需为 6~64 位');
+            return;
+        }
+        if (!/[A-Za-z]/.test(body.password) || !/\d/.test(body.password)) {
+            showMsg('密码须同时包含字母和数字');
+            return;
+        }
+        if (body.password !== password2) {
+            showMsg('两次输入的密码不一致');
+            return;
+        }
+        const res = await fetch('/api/auth/register', { method: 'POST',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const data = await res.json();
+        if (data.code === 200) {
+            showMsg('注册成功，正在跳转到登录页面……', true);
+            setTimeout(() => location.href = '/login.html', 2500);
+        } else {
+            showMsg(data.msg);
+        }
+    }
+</script>
+</body>
+</html>

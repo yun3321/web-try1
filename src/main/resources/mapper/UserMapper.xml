@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cpsharing.mapper.UserMapper">
+
+    <select id="selectByUsername" resultType="com.cpsharing.entity.SysUser">
+        SELECT id, username, password, real_name AS realName, phone, role,
+               station_id AS stationId, status, create_time AS createTime,
+               IFNULL(login_fail, 0) AS loginFail, lock_until AS lockUntil
+        FROM sys_user
+        WHERE username = #{username}
+    </select>
+
+    <select id="selectById" resultType="com.cpsharing.entity.SysUser">
+        SELECT id, username, password, real_name AS realName, phone, role,
+               station_id AS stationId, status, create_time AS createTime,
+               IFNULL(login_fail, 0) AS loginFail, lock_until AS lockUntil
+        FROM sys_user WHERE id = #{id}
+    </select>
+
+    <select id="selectAll" resultType="com.cpsharing.entity.SysUser">
+        SELECT id, username, real_name AS realName, phone, role,
+               station_id AS stationId, status, create_time AS createTime
+        FROM sys_user ORDER BY id
+    </select>
+
+    <update id="updatePassword">
+        UPDATE sys_user SET password = #{password} WHERE id = #{id}
+    </update>
+
+    <update id="incrLoginFail">
+        UPDATE sys_user SET login_fail = IFNULL(login_fail, 0) + 1 WHERE username = #{username}
+    </update>
+
+    <select id="loginFailCount" resultType="java.lang.Integer">
+        SELECT login_fail FROM sys_user WHERE username = #{username}
+    </select>
+
+    <update id="resetLoginFail">
+        UPDATE sys_user SET login_fail = 0, lock_until = NULL WHERE username = #{username}
+    </update>
+
+    <update id="lockAccount">
+        UPDATE sys_user SET lock_until = DATE_ADD(NOW(), INTERVAL 15 MINUTE) WHERE username = #{username}
+    </update>
+
+    <insert id="insert">
+        INSERT INTO sys_user (username, password, real_name, phone, role, station_id, status, create_time)
+        VALUES (#{username}, #{password}, #{realName}, #{phone}, #{role}, #{stationId}, 1, NOW())
+    </insert>
+</mapper>
