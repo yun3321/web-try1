@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cpsharing.mapper.PricePlanMapper">
+
+    <select id="selectActive" resultType="com.cpsharing.entity.PricePlan">
+        SELECT id, name, peak_start AS peakStart, peak_end AS peakEnd,
+               peak_price AS peakPrice, flat_price AS flatPrice,
+               valley_price AS valleyPrice, service_fee AS serviceFee, status
+        FROM price_plan WHERE status = 1 ORDER BY id LIMIT 1
+    </select>
+
+    <update id="update">
+        UPDATE price_plan
+        SET name = #{name}, peak_start = #{peakStart}, peak_end = #{peakEnd},
+            peak_price = #{peakPrice}, flat_price = #{flatPrice},
+            valley_price = #{valleyPrice}, service_fee = #{serviceFee}
+        WHERE id = #{id}
+    </update>
+</mapper>

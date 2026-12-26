@@ -3,7 +3,7 @@ package com.cpsharing.entity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/** 充电桩：状态 0 空闲 1 占用 2 维护中 3 离线 */
+/** 充电桩：状态 0 空闲 1 占用 2 维护中 3 离线，附带所属站点的经纬度用于就近展示 */
 public class Device {
     private Long id;
     private String deviceNo;
@@ -14,8 +14,14 @@ public class Device {
     private Integer status;
     private LocalDateTime createTime;
 
-    // 连表带出的站点名
+    // 连表带出的站点信息
     private String stationName;
+    private String stationAddress;
+    private BigDecimal stationLng;
+    private BigDecimal stationLat;
+    private String stationOperator;
+    private Integer stationStatus;
+    private Double distanceKm;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -35,4 +41,16 @@ public class Device {
     public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
     public String getStationName() { return stationName; }
     public void setStationName(String stationName) { this.stationName = stationName; }
+    public String getStationAddress() { return stationAddress; }
+    public void setStationAddress(String stationAddress) { this.stationAddress = stationAddress; }
+    public BigDecimal getStationLng() { return stationLng; }
+    public void setStationLng(BigDecimal stationLng) { this.stationLng = stationLng; }
+    public BigDecimal getStationLat() { return stationLat; }
+    public void setStationLat(BigDecimal stationLat) { this.stationLat = stationLat; }
+    public String getStationOperator() { return stationOperator; }
+    public void setStationOperator(String stationOperator) { this.stationOperator = stationOperator; }
+    public Integer getStationStatus() { return stationStatus; }
+    public void setStationStatus(Integer stationStatus) { this.stationStatus = stationStatus; }
+    public Double getDistanceKm() { return distanceKm; }
+    public void setDistanceKm(Double distanceKm) { this.distanceKm = distanceKm; }
 }

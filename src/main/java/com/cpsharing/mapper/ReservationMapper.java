@@ -21,7 +21,10 @@ public interface ReservationMapper {
 
     List<Reservation> selectByUser(@Param("userId") Long userId);
 
-    List<Reservation> selectAll(@Param("stationId") Long stationId);
+    List<Reservation> selectAll();
+
+    /** 管理员视图：按站点过滤（站点管理员数据隔离） */
+    List<Reservation> selectAllScoped(@Param("stationId") Long stationId);
 
     int updateStatus(@Param("id") Long id, @Param("status") Integer status);
 
@@ -29,4 +32,7 @@ public interface ReservationMapper {
     List<Reservation> selectTimeout(@Param("now") LocalDateTime now);
 
     int cancelOthersByDevice(@Param("deviceId") Long deviceId, @Param("userId") Long userId);
+
+    /** 超过结束时间仍处于已签到状态的预约，自动置为已完成 */
+    int finishCheckedIn(@Param("now") LocalDateTime now);
 }

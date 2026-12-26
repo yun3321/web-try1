@@ -15,6 +15,7 @@ public class SysUser {
     private LocalDateTime createTime;
     private Integer loginFail;      // 连续失败次数
     private LocalDateTime lockUntil; // 锁定截止时间
+    private String stationName;     // 连表带出：站点管理员所属站点名
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -38,4 +39,6 @@ public class SysUser {
     public void setLoginFail(Integer loginFail) { this.loginFail = loginFail; }
     public LocalDateTime getLockUntil() { return lockUntil; }
     public void setLockUntil(LocalDateTime lockUntil) { this.lockUntil = lockUntil; }
+    public String getStationName() { return stationName; }
+    public void setStationName(String stationName) { this.stationName = stationName; }
 }

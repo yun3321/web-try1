@@ -1,8 +1,7 @@
 package com.cpsharing.controller;
 
 import com.cpsharing.common.Result;
-import com.cpsharing.common.security.SecurityUtils;
-import com.cpsharing.common.security.SessionUser;
+import com.cpsharing.common.Scope;
 import com.cpsharing.dto.ReservationRequest;
 import com.cpsharing.entity.Reservation;
 import com.cpsharing.service.ReservationService;
@@ -21,44 +20,42 @@ public class ReservationController {
         this.reservationService = reservationService;
     }
 
-    private Long uid(HttpServletRequest request) {
-        return ((Number) request.getSession().getAttribute("loginUser")).longValue();
-    }
-
     /** 提交预约（含时间冲突校验） */
     @PostMapping
     public Result<Reservation> create(@RequestBody ReservationRequest req, HttpServletRequest request) {
-        return Result.ok(reservationService.create(uid(request), req));
+        return Result.ok(reservationService.create(Scope.of(request).getUserId(), req));
     }
 
     @GetMapping("/my")
     public Result<List<Reservation>> my(HttpServletRequest request) {
-        return Result.ok(reservationService.myList(uid(request)));
+        return Result.ok(reservationService.myList(Scope.of(request).getUserId()));
     }
 
-    /** 全部预约（管理员；站点管理员仅看本站） */
+    /** 全部预约（管理员）：站点管理员只看自己站点 */
     @GetMapping
     public Result<List<Reservation>> all(HttpServletRequest request) {
-        SessionUser user = SecurityUtils.currentUser(request);
-        Long sid = user.isScopedToStation() ? user.getStationId() : null;
+        Scope scope = Scope.of(request);
+        Long sid = scope.isStationAdmin() ? scope.getStationId() : null;
         return Result.ok(reservationService.all(sid));
     }
 
     @PutMapping("/{id}/checkin")
     public Result<Void> checkIn(@PathVariable("id") Long id, HttpServletRequest request) {
-        reservationService.checkIn(id, uid(request));
+        reservationService.checkIn(id, Scope.of(request).getUserId());
         return Result.ok();
     }
 
     @PutMapping("/{id}/cancel")
     public Result<Void> cancel(@PathVariable("id") Long id, HttpServletRequest request) {
-        reservationService.cancel(id, uid(request));
+        reservationService.cancel(id, Scope.of(request).getUserId());
         return Result.ok();
     }
 
     /** 手动触发超时释放（答辩时可演示） */
     @PostMapping("/release-timeout")
     public Result<Integer> releaseTimeout() {
-        return Result.ok(reservationService.releaseTimeout());
+        int timeout = reservationService.releaseTimeout();
+        reservationService.finishCheckedIn();
+        return Result.ok(timeout);
     }
 }

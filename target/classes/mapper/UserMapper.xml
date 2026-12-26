@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cpsharing.mapper.UserMapper">
+
+    <resultMap id="UserMap" type="com.cpsharing.entity.SysUser">
+        <id property="id" column="id"/>
+        <result property="username" column="username"/>
+        <result property="password" column="password"/>
+        <result property="realName" column="real_name"/>
+        <result property="phone" column="phone"/>
+        <result property="role" column="role"/>
+        <result property="stationId" column="station_id"/>
+        <result property="stationName" column="station_name"/>
+        <result property="status" column="status"/>
+        <result property="createTime" column="create_time"/>
+        <result property="loginFail" column="login_fail"/>
+        <result property="lockUntil" column="lock_until"/>
+    </resultMap>
+
+    <select id="selectByUsername" resultMap="UserMap">
+        SELECT id, username, password, real_name, phone, role,
+               station_id, status, create_time,
+               IFNULL(login_fail, 0) AS login_fail, lock_until
+        FROM sys_user
+        WHERE username = #{username}
+    </select>
+
+    <select id="selectById" resultMap="UserMap">
+        SELECT id, username, password, real_name, phone, role,
+               station_id, status, create_time,
+               IFNULL(login_fail, 0) AS login_fail, lock_until
+        FROM sys_user WHERE id = #{id}
+    </select>
+
+    <select id="selectAll" resultMap="UserMap">
+        SELECT u.id, u.username, u.real_name, u.phone, u.role,
+               u.station_id, s.name AS station_name, u.status, u.create_time,
+               IFNULL(u.login_fail, 0) AS login_fail, u.lock_until
+        FROM sys_user u
+        LEFT JOIN station s ON u.station_id = s.id
+        ORDER BY u.id
+    </select>
+
+    <update id="updatePassword">
+        UPDATE sys_user SET password = #{password} WHERE id = #{id}
+    </update>
+
+    <update id="incrLoginFail">
+        UPDATE sys_user SET login_fail = IFNULL(login_fail, 0) + 1 WHERE username = #{username}
+    </update>
+
+    <select id="loginFailCount" resultType="java.lang.Integer">
+        SELECT login_fail FROM sys_user WHERE username = #{username}
+    </select>
+
+    <update id="resetLoginFail">
+        UPDATE sys_user SET login_fail = 0, lock_until = NULL WHERE username = #{username}
+    </update>
+
+    <update id="lockAccount">
+        UPDATE sys_user SET lock_until = DATE_ADD(NOW(), INTERVAL 15 MINUTE) WHERE username = #{username}
+    </update>
+
+    <insert id="insert">
+        INSERT INTO sys_user (username, password, real_name, phone, role, station_id, status, create_time)
+        VALUES (#{username}, #{password}, #{realName}, #{phone}, #{role}, #{stationId}, 1, NOW())
+    </insert>
+
+    <insert id="insertUser" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_user (username, password, real_name, phone, role, station_id, status, create_time)
+        VALUES (#{username}, #{password}, #{realName}, #{phone}, #{role}, #{stationId},
+                COALESCE(#{status}, 1), NOW())
+    </insert>
+
+    <update id="updateUser">
+        UPDATE sys_user
+        SET real_name = #{realName}, phone = #{phone}, role = #{role}, station_id = #{stationId}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE sys_user SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <delete id="deleteUser">
+        DELETE FROM sys_user WHERE id = #{id}
+    </delete>
+
+    <select id="countStationAdmins" resultType="int">
+        SELECT COUNT(*) FROM sys_user WHERE station_id = #{stationId}
+    </select>
+
+    <select id="countAll" resultType="int">
+        SELECT COUNT(*) FROM sys_user
+    </select>
+</mapper>

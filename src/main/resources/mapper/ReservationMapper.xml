@@ -18,6 +18,17 @@
         <result property="userName" column="user_name"/>
     </resultMap>
 
+    <sql id="joinCols">
+        r.*, d.device_no, s.name AS station_name, u.real_name AS user_name
+    </sql>
+
+    <sql id="joinTables">
+        FROM reservation r
+        LEFT JOIN device d ON r.device_id = d.id
+        LEFT JOIN station s ON r.station_id = s.id
+        LEFT JOIN sys_user u ON r.user_id = u.id
+    </sql>
+
     <!-- 预约冲突校验：同一设备时间区间重叠且状态为待签到/已签到 -->
     <select id="countConflict" resultType="int">
         SELECT COUNT(*) FROM reservation
@@ -39,35 +50,26 @@
     </insert>
 
     <select id="selectById" resultMap="ResMap">
-        SELECT r.*, d.device_no, s.name AS station_name, u.real_name AS user_name
-        FROM reservation r
-        LEFT JOIN device d ON r.device_id = d.id
-        LEFT JOIN station s ON r.station_id = s.id
-        LEFT JOIN sys_user u ON r.user_id = u.id
-        WHERE r.id = #{id}
+        SELECT <include refid="joinCols"/> <include refid="joinTables"/> WHERE r.id = #{id}
     </select>
 
     <select id="selectByUser" resultMap="ResMap">
-        SELECT r.*, d.device_no, s.name AS station_name, u.real_name AS user_name
-        FROM reservation r
-        LEFT JOIN device d ON r.device_id = d.id
-        LEFT JOIN station s ON r.station_id = s.id
-        LEFT JOIN sys_user u ON r.user_id = u.id
+        SELECT <include refid="joinCols"/> <include refid="joinTables"/>
         WHERE r.user_id = #{userId}
         ORDER BY r.id DESC
     </select>
 
     <select id="selectAll" resultMap="ResMap">
-        SELECT r.*, d.device_no, s.name AS station_name, u.real_name AS user_name
-        FROM reservation r
-        LEFT JOIN device d ON r.device_id = d.id
-        LEFT JOIN station s ON r.station_id = s.id
-        LEFT JOIN sys_user u ON r.user_id = u.id
-        <where>
-            <if test="stationId != null">r.station_id = #{stationId}</if>
-        </where>
+        SELECT <include refid="joinCols"/> <include refid="joinTables"/>
         ORDER BY r.id DESC
         LIMIT 100
+    </select>
+
+    <select id="selectAllScoped" resultMap="ResMap">
+        SELECT <include refid="joinCols"/> <include refid="joinTables"/>
+        <where><if test="stationId != null">r.station_id = #{stationId}</if></where>
+        ORDER BY r.id DESC
+        LIMIT 200
     </select>
 
     <update id="updateStatus">
@@ -83,5 +85,11 @@
     <update id="cancelOthersByDevice">
         UPDATE reservation SET status = 4
         WHERE device_id = #{deviceId} AND user_id = #{userId} AND status = 0
+    </update>
+
+    <!-- 已签到但已过预约结束时间的，自动完成 -->
+    <update id="finishCheckedIn">
+        UPDATE reservation SET status = 2
+        WHERE status = 1 AND end_time &lt; #{now}
     </update>
 </mapper>

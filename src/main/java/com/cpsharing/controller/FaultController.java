@@ -1,8 +1,7 @@
 package com.cpsharing.controller;
 
 import com.cpsharing.common.Result;
-import com.cpsharing.common.security.SecurityUtils;
-import com.cpsharing.common.security.SessionUser;
+import com.cpsharing.common.Scope;
 import com.cpsharing.dto.TicketRequest;
 import com.cpsharing.entity.FaultTicket;
 import com.cpsharing.service.FaultService;
@@ -24,15 +23,15 @@ public class FaultController {
     /** 上报故障 */
     @PostMapping
     public Result<FaultTicket> report(@RequestBody TicketRequest req, HttpServletRequest request) {
-        SessionUser user = SecurityUtils.currentUser(request);
-        return Result.ok(faultService.report(user.getId(), req));
+        return Result.ok(faultService.report(Scope.of(request).getUserId(), req));
     }
 
+    /** 工单列表：站点管理员只看自己站点 */
     @GetMapping
     public Result<List<FaultTicket>> list(@RequestParam(value = "status", required = false) Integer status,
                                           HttpServletRequest request) {
-        SessionUser user = SecurityUtils.currentUser(request);
-        Long sid = user.isScopedToStation() ? user.getStationId() : null;
+        Scope scope = Scope.of(request);
+        Long sid = scope.isStationAdmin() ? scope.getStationId() : null;
         return Result.ok(faultService.list(status, sid));
     }
 
@@ -41,8 +40,7 @@ public class FaultController {
     public Result<Void> assign(@PathVariable("id") Long id,
                                @RequestParam("handlerId") Long handlerId,
                                HttpServletRequest request) {
-        SessionUser user = SecurityUtils.currentUser(request);
-        faultService.assign(id, handlerId, user, request.getRemoteAddr());
+        faultService.assign(id, handlerId, request.getRemoteAddr());
         return Result.ok();
     }
 
@@ -51,15 +49,13 @@ public class FaultController {
     public Result<Void> finish(@PathVariable("id") Long id,
                                @RequestParam("result") String result,
                                HttpServletRequest request) {
-        SessionUser user = SecurityUtils.currentUser(request);
-        faultService.finish(id, result, user);
+        faultService.finish(id, result, Scope.of(request).getUserId());
         return Result.ok();
     }
 
     @PutMapping("/{id}/close")
-    public Result<Void> close(@PathVariable("id") Long id, HttpServletRequest request) {
-        SessionUser user = SecurityUtils.currentUser(request);
-        faultService.close(id, user);
+    public Result<Void> close(@PathVariable("id") Long id) {
+        faultService.close(id);
         return Result.ok();
     }
 }

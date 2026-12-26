@@ -16,27 +16,51 @@
         <result property="distanceKm" column="distance_km"/>
         <result property="deviceTotal" column="device_total"/>
         <result property="deviceIdle" column="device_idle"/>
+        <result property="deviceBusy" column="device_busy"/>
+        <result property="deviceMaint" column="device_maint"/>
+        <result property="deviceOffline" column="device_offline"/>
+        <result property="dcCount" column="dc_count"/>
+        <result property="acCount" column="ac_count"/>
+        <result property="avgScore" column="avg_score"/>
+        <result property="evalCount" column="eval_count"/>
+        <result property="nearestIdleDeviceNo" column="nearest_idle_device_no"/>
     </resultMap>
 
-    <!-- 距离用 Haversine 公式在 SQL 里算，分页才准确 -->
+    <!-- 距离由 Haversine 公式在 SQL 里算，分页前就排好序 -->
     <sql id="baseColumns">
         s.id, s.name, s.address, s.longitude, s.latitude, s.operator_name, s.open_time,
         s.status, s.create_time,
         (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id) AS device_total,
-        (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id AND d.status = 0) AS device_idle
+        (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id AND d.status = 0) AS device_idle,
+        (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id AND d.status = 1) AS device_busy,
+        (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id AND d.status = 2) AS device_maint,
+        (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id AND d.status = 3) AS device_offline,
+        (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id AND d.charge_type = 'DC') AS dc_count,
+        (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id AND d.charge_type = 'AC') AS ac_count,
+        (SELECT IFNULL(ROUND(AVG(e.score), 1), 0) FROM eval e WHERE e.station_id = s.id) AS avg_score,
+        (SELECT COUNT(*) FROM eval e WHERE e.station_id = s.id) AS eval_count,
+        (SELECT d.device_no FROM device d WHERE d.station_id = s.id AND d.status = 0
+          ORDER BY d.power_kw DESC, d.id LIMIT 1) AS nearest_idle_device_no
     </sql>
 
     <sql id="whereClause">
         <where>
             <if test="q.keyword != null and q.keyword != ''">
                 AND (s.name LIKE CONCAT('%', #{q.keyword}, '%')
-                     OR s.address LIKE CONCAT('%', #{q.keyword}, '%'))
+                     OR s.address LIKE CONCAT('%', #{q.keyword}, '%')
+                     OR s.operator_name LIKE CONCAT('%', #{q.keyword}, '%'))
             </if>
             <if test="q.status != null">
                 AND s.status = #{q.status}
             </if>
             <if test="q.stationId != null">
                 AND s.id = #{q.stationId}
+            </if>
+            <if test="q.hasIdle != null and q.hasIdle">
+                AND EXISTS (SELECT 1 FROM device d WHERE d.station_id = s.id AND d.status = 0)
+            </if>
+            <if test="q.hasFast != null and q.hasFast">
+                AND EXISTS (SELECT 1 FROM device d WHERE d.station_id = s.id AND d.charge_type = 'DC')
             </if>
         </where>
     </sql>
@@ -52,10 +76,27 @@
         FROM station s
         <include refid="whereClause"/>
         <choose>
-            <when test="q.lat != null and q.lng != null">ORDER BY distance_km ASC</when>
-            <otherwise>ORDER BY s.id DESC</otherwise>
+            <when test="q.sort == 'price'">
+                ORDER BY CASE WHEN s.status = 1 THEN 0 ELSE 1 END,
+                (SELECT IFNULL(ROUND(AVG(e.score), 1), 0) FROM eval e WHERE e.station_id = s.id) DESC,
+                s.id
+            </when>
+            <when test="q.sort == 'idle'">
+                ORDER BY (SELECT COUNT(*) FROM device d WHERE d.station_id = s.id AND d.status = 0) DESC,
+                s.id
+            </when>
+            <when test="q.sort == 'rating'">
+                ORDER BY (SELECT IFNULL(ROUND(AVG(e.score), 1), 0) FROM eval e WHERE e.station_id = s.id) DESC,
+                s.id
+            </when>
+            <when test="q.lat != null and q.lng != null">
+                ORDER BY distance_km ASC
+            </when>
+            <otherwise>
+                ORDER BY s.id DESC
+            </otherwise>
         </choose>
-        LIMIT #{q.size} OFFSET #{q.offset}
+        LIMIT #{q.limit} OFFSET #{q.offset}
     </select>
 
     <select id="countPage" resultType="long">
@@ -84,4 +125,44 @@
     <update id="updateStatus">
         UPDATE station SET status = #{status} WHERE id = #{id}
     </update>
+
+    <delete id="delete">
+        DELETE FROM station WHERE id = #{id}
+    </delete>
+
+    <select id="countDevices" resultType="int">
+        SELECT COUNT(*) FROM device WHERE station_id = #{stationId}
+    </select>
+
+    <select id="stat" resultType="java.util.Map">
+        SELECT
+            (SELECT COUNT(*) FROM station s <where><if test="stationId != null">s.id = #{stationId}</if></where>) AS stationTotal,
+            (SELECT COUNT(*) FROM device d <where><if test="stationId != null">d.station_id = #{stationId}</if></where>) AS deviceTotal,
+            (SELECT COUNT(*) FROM device d WHERE d.status = 0 <if test="stationId != null">AND d.station_id = #{stationId}</if>) AS deviceIdle,
+            (SELECT COUNT(*) FROM device d WHERE d.status = 1 <if test="stationId != null">AND d.station_id = #{stationId}</if>) AS deviceBusy,
+            (SELECT COUNT(*) FROM device d WHERE d.status = 2 <if test="stationId != null">AND d.station_id = #{stationId}</if>) AS deviceMaint,
+            (SELECT COUNT(*) FROM device d WHERE d.status = 3 <if test="stationId != null">AND d.station_id = #{stationId}</if>) AS deviceOffline,
+            (SELECT IFNULL(SUM(o.power_kwh), 0) FROM charging_order o WHERE o.status = 2 <if test="stationId != null">AND o.station_id = #{stationId}</if>) AS totalKwh,
+            (SELECT IFNULL(SUM(o.total_fee), 0) FROM charging_order o WHERE o.status = 2 <if test="stationId != null">AND o.station_id = #{stationId}</if>) AS totalFee,
+            (SELECT COUNT(*) FROM charging_order o WHERE o.status = 2 <if test="stationId != null">AND o.station_id = #{stationId}</if>) AS paidOrders,
+            (SELECT COUNT(*) FROM charging_order o WHERE o.status = 0 <if test="stationId != null">AND o.station_id = #{stationId}</if>) AS runningOrders,
+            (SELECT COUNT(*) FROM charging_order o WHERE o.status = 1 <if test="stationId != null">AND o.station_id = #{stationId}</if>) AS unpaidOrders,
+            (SELECT COUNT(*) FROM reservation r WHERE r.status IN (0, 1) <if test="stationId != null">AND r.station_id = #{stationId}</if>) AS activeReservations,
+            (SELECT COUNT(*) FROM fault_ticket t WHERE t.status IN (0, 1) <if test="stationId != null">AND t.station_id = #{stationId}</if>) AS pendingTickets,
+            (SELECT IFNULL(ROUND(AVG(e.score), 2), 0) FROM eval e <where><if test="stationId != null">e.station_id = #{stationId}</if></where>) AS avgScore,
+            (SELECT COUNT(*) FROM eval e <where><if test="stationId != null">e.station_id = #{stationId}</if></where>) AS evalCount
+    </select>
+
+    <select id="dailyKwh" resultType="java.util.Map">
+        SELECT DATE_FORMAT(o.start_time, '%m-%d') AS day,
+               IFNULL(SUM(o.power_kwh), 0) AS kwh,
+               IFNULL(SUM(o.total_fee), 0) AS fee,
+               COUNT(o.id) AS orders
+        FROM charging_order o
+        WHERE o.status = 2
+          AND o.start_time &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        <if test="stationId != null">AND o.station_id = #{stationId}</if>
+        GROUP BY DATE(o.start_time)
+        ORDER BY DATE(o.start_time)
+    </select>
 </mapper>

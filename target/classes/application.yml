@@ -1,0 +1,27 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: cpsharing
+  datasource:
+    url: jdbc:mysql://localhost:3306/cpsharing?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      # 每次启动都重建表并灌模拟数据；改了 schema.sql / data.sql 重启即可看到效果
+      # 如果不想每次重置数据、想保留页面上录入的内容，把 always 改成 never
+      mode: always
+      encoding: UTF-8
+      separator: ;
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+logging:
+  level:
+    com.cpsharing.mapper: debug

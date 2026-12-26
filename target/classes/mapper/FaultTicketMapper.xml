@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cpsharing.mapper.FaultTicketMapper">
+
+    <resultMap id="TkMap" type="com.cpsharing.entity.FaultTicket">
+        <id property="id" column="id"/>
+        <result property="ticketNo" column="ticket_no"/>
+        <result property="deviceId" column="device_id"/>
+        <result property="stationId" column="station_id"/>
+        <result property="reporterId" column="reporter_id"/>
+        <result property="faultType" column="fault_type"/>
+        <result property="description" column="description"/>
+        <result property="status" column="status"/>
+        <result property="handlerId" column="handler_id"/>
+        <result property="result" column="result"/>
+        <result property="createTime" column="create_time"/>
+        <result property="finishTime" column="finish_time"/>
+        <result property="deviceNo" column="device_no"/>
+        <result property="stationName" column="station_name"/>
+        <result property="reporterName" column="reporter_name"/>
+        <result property="handlerName" column="handler_name"/>
+    </resultMap>
+
+    <sql id="joinCols">
+        t.*, d.device_no, s.name AS station_name,
+        r.real_name AS reporter_name, h.real_name AS handler_name
+    </sql>
+
+    <sql id="joinTables">
+        FROM fault_ticket t
+        LEFT JOIN device d ON t.device_id = d.id
+        LEFT JOIN station s ON t.station_id = s.id
+        LEFT JOIN sys_user r ON t.reporter_id = r.id
+        LEFT JOIN sys_user h ON t.handler_id = h.id
+    </sql>
+
+    <sql id="filterWhere">
+        <where>
+            <if test="status != null">t.status = #{status}</if>
+            <if test="stationId != null">AND t.station_id = #{stationId}</if>
+        </where>
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO fault_ticket (ticket_no, device_id, station_id, reporter_id, fault_type,
+            description, status, create_time)
+        VALUES (#{ticketNo}, #{deviceId}, #{stationId}, #{reporterId}, #{faultType},
+            #{description}, #{status}, NOW())
+    </insert>
+
+    <select id="selectById" resultMap="TkMap">
+        SELECT <include refid="joinCols"/> <include refid="joinTables"/> WHERE t.id = #{id}
+    </select>
+
+    <select id="selectAll" resultMap="TkMap">
+        SELECT <include refid="joinCols"/> <include refid="joinTables"/>
+        <where>
+            <if test="status != null">t.status = #{status}</if>
+        </where>
+        ORDER BY t.id DESC
+        LIMIT 100
+    </select>
+
+    <select id="selectScoped" resultMap="TkMap">
+        SELECT <include refid="joinCols"/> <include refid="joinTables"/>
+        <include refid="filterWhere"/>
+        ORDER BY t.id DESC
+        LIMIT 200
+    </select>
+
+    <update id="assign">
+        UPDATE fault_ticket SET status = 1, handler_id = #{handlerId} WHERE id = #{id}
+    </update>
+
+    <update id="finish">
+        UPDATE fault_ticket
+        SET status = 2, result = #{result}, finish_time = #{finishTime}
+        WHERE id = #{id}
+    </update>
+
+    <update id="close">
+        UPDATE fault_ticket SET status = 3 WHERE id = #{id}
+    </update>
+
+    <select id="countByStatus" resultType="int">
+        SELECT COUNT(*) FROM fault_ticket WHERE status = #{status}
+    </select>
+
+    <select id="countByStatusScoped" resultType="int">
+        SELECT COUNT(*) FROM fault_ticket
+        WHERE status = #{status}
+        <if test="stationId != null">AND station_id = #{stationId}</if>
+    </select>
+
+    <select id="countGroupByStation" resultType="java.util.Map">
+        SELECT t.station_id AS stationId, s.name AS stationName, COUNT(*) AS total,
+               SUM(CASE WHEN t.status = 0 THEN 1 ELSE 0 END) AS pending,
+               SUM(CASE WHEN t.status = 1 THEN 1 ELSE 0 END) AS handling,
+               SUM(CASE WHEN t.status = 2 THEN 1 ELSE 0 END) AS finished
+        FROM fault_ticket t LEFT JOIN station s ON t.station_id = s.id
+        <where><if test="stationId != null">t.station_id = #{stationId}</if></where>
+        GROUP BY t.station_id, s.name
+        ORDER BY total DESC
+    </select>
+</mapper>

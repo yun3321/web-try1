@@ -35,6 +35,13 @@
         LEFT JOIN sys_user h ON t.handler_id = h.id
     </sql>
 
+    <sql id="filterWhere">
+        <where>
+            <if test="status != null">t.status = #{status}</if>
+            <if test="stationId != null">AND t.station_id = #{stationId}</if>
+        </where>
+    </sql>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO fault_ticket (ticket_no, device_id, station_id, reporter_id, fault_type,
             description, status, create_time)
@@ -50,10 +57,16 @@
         SELECT <include refid="joinCols"/> <include refid="joinTables"/>
         <where>
             <if test="status != null">t.status = #{status}</if>
-            <if test="stationId != null">AND t.station_id = #{stationId}</if>
         </where>
         ORDER BY t.id DESC
         LIMIT 100
+    </select>
+
+    <select id="selectScoped" resultMap="TkMap">
+        SELECT <include refid="joinCols"/> <include refid="joinTables"/>
+        <include refid="filterWhere"/>
+        ORDER BY t.id DESC
+        LIMIT 200
     </select>
 
     <update id="assign">
@@ -72,5 +85,22 @@
 
     <select id="countByStatus" resultType="int">
         SELECT COUNT(*) FROM fault_ticket WHERE status = #{status}
+    </select>
+
+    <select id="countByStatusScoped" resultType="int">
+        SELECT COUNT(*) FROM fault_ticket
+        WHERE status = #{status}
+        <if test="stationId != null">AND station_id = #{stationId}</if>
+    </select>
+
+    <select id="countGroupByStation" resultType="java.util.Map">
+        SELECT t.station_id AS stationId, s.name AS stationName, COUNT(*) AS total,
+               SUM(CASE WHEN t.status = 0 THEN 1 ELSE 0 END) AS pending,
+               SUM(CASE WHEN t.status = 1 THEN 1 ELSE 0 END) AS handling,
+               SUM(CASE WHEN t.status = 2 THEN 1 ELSE 0 END) AS finished
+        FROM fault_ticket t LEFT JOIN station s ON t.station_id = s.id
+        <where><if test="stationId != null">t.station_id = #{stationId}</if></where>
+        GROUP BY t.station_id, s.name
+        ORDER BY total DESC
     </select>
 </mapper>

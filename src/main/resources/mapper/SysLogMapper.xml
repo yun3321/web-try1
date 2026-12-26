@@ -12,4 +12,20 @@
         SELECT id, user_id AS userId, username, action, target, ip, create_time AS createTime
         FROM sys_log ORDER BY id DESC LIMIT #{limit}
     </select>
+
+    <select id="selectFiltered" resultType="java.util.Map">
+        SELECT id, user_id AS userId, username, action, target, ip, create_time AS createTime
+        FROM sys_log
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (action LIKE CONCAT('%', #{keyword}, '%')
+                     OR target LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="username != null and username != ''">
+                AND username LIKE CONCAT('%', #{username}, '%')
+            </if>
+        </where>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
 </mapper>

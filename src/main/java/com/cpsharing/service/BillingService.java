@@ -1,8 +1,6 @@
 package com.cpsharing.service;
 
 import com.cpsharing.common.BizException;
-import com.cpsharing.common.security.AuditService;
-import com.cpsharing.common.security.ValidationUtil;
 import com.cpsharing.dto.ChargeRequest;
 import com.cpsharing.dto.StopChargeRequest;
 import com.cpsharing.entity.ChargingOrder;
@@ -41,24 +39,20 @@ public class BillingService {
     private final ReservationMapper reservationMapper;
     private final CreditMapper creditMapper;
     private final DeviceService deviceService;
-    private final AuditService auditService;
 
     public BillingService(ChargingOrderMapper orderMapper, DeviceMapper deviceMapper,
                           PricePlanMapper pricePlanMapper, ReservationMapper reservationMapper,
-                          CreditMapper creditMapper, DeviceService deviceService,
-                          AuditService auditService) {
+                          CreditMapper creditMapper, DeviceService deviceService) {
         this.orderMapper = orderMapper;
         this.deviceMapper = deviceMapper;
         this.pricePlanMapper = pricePlanMapper;
         this.reservationMapper = reservationMapper;
         this.creditMapper = creditMapper;
         this.deviceService = deviceService;
-        this.auditService = auditService;
     }
 
     @Transactional(rollbackFor = Exception.class)
     public ChargingOrder start(Long userId, ChargeRequest req) {
-        if (req.getDeviceId() == null || req.getDeviceId() <= 0) throw new BizException("请选择要充电的充电桩");
         Device device = deviceMapper.selectById(req.getDeviceId());
         if (device == null) throw new BizException(404, "充电桩不存在");
         if (device.getStatus() != null && (device.getStatus() == 2 || device.getStatus() == 3)) {
@@ -86,7 +80,6 @@ public class BillingService {
                 reservationMapper.updateStatus(r.getId(), 1);
             }
         }
-        auditService.log(userId, null, "开始充电", "订单 " + o.getOrderNo(), null);
         return orderMapper.selectById(o.getId());
     }
 
@@ -101,7 +94,7 @@ public class BillingService {
         double kwh = req.getPowerKwh() == null ? 0 : req.getPowerKwh();
         if (kwh <= 0 || kwh > 500) throw new BizException("充电电量需在 0~500 度之间");
         int minutes = req.getDurationMin() == null ? 0 : req.getDurationMin();
-        ValidationUtil.checkRange(minutes, 1, 1440, "充电时长");
+        if (minutes <= 0 || minutes > 1440) throw new BizException("充电时长需在 1~1440 分钟之间");
 
         PricePlan plan = pricePlanMapper.selectActive();
         if (plan == null) throw new BizException("未配置电价方案");
@@ -117,7 +110,6 @@ public class BillingService {
         orderMapper.finishOrder(o.getId(), LocalDateTime.now(), kwhBd, minutes,
                 elecFee, serviceFee, total, priceType, 1);
         deviceService.changeStatus(o.getDeviceId(), 0, userId, "结束充电，设备释放");
-        auditService.log(userId, null, "结束充电计费", "订单 " + o.getOrderNo(), null);
         return orderMapper.selectById(o.getId());
     }
 
@@ -146,16 +138,22 @@ public class BillingService {
         Integer before = creditMapper.currentScore(userId);
         int b = before == null ? 100 : before;
         creditMapper.insert(userId, 2, b, b + 2, "完成充电并支付（订单 " + o.getOrderNo() + "）");
-        auditService.log(userId, null, "支付订单", "订单 " + o.getOrderNo(), null);
     }
 
     public List<ChargingOrder> myOrders(Long userId) {
         return orderMapper.selectByUser(userId);
     }
 
+    public List<ChargingOrder> all(Integer status) {
+        return orderMapper.selectAll(status);
+    }
+
+    /** 管理员视图：站点管理员只看自己站点的订单 */
     public List<ChargingOrder> all(Integer status, Long stationId) {
-        // stationId 非空时仅返回该站点订单，用于站点管理员的数据隔离
-        return orderMapper.selectAll(status, stationId);
+        if (stationId == null) {
+            return orderMapper.selectAll(status);
+        }
+        return orderMapper.selectScoped(status, stationId);
     }
 
     public ChargingOrder running(Long userId) {

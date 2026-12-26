@@ -1,9 +1,8 @@
 -- ========== 模拟数据：3 个站点、30 台桩、3 个账号 ==========
--- 密码为 BCrypt 加盐哈希（明文 123456），数据库不存明文；注册时由后端哈希后入库
 INSERT INTO sys_user (username, password, real_name, phone, role, station_id, status) VALUES
-('admin', '$2a$10$xn6581oeFPy5w2HlhW6xueXKVBkr3UkC538HjYMyl2ZxdArrOU3qu', '平台管理员', '13800000001', 'PLATFORM_ADMIN', NULL, 1),
-('zhang', '$2a$10$xn6581oeFPy5w2HlhW6xueXKVBkr3UkC538HjYMyl2ZxdArrOU3qu', '站点管理员张', '13800000002', 'STATION_ADMIN', 1, 1),
-('li',    '$2a$10$xn6581oeFPy5w2HlhW6xueXKVBkr3UkC538HjYMyl2ZxdArrOU3qu', '车主李',       '13800000003', 'DRIVER',         NULL, 1);
+('admin', '123456', '平台管理员', '13800000001', 'PLATFORM_ADMIN', NULL, 1),
+('zhang', '123456', '站点管理员张', '13800000002', 'STATION_ADMIN', 1, 1),
+('li',    '123456', '车主李',       '13800000003', 'DRIVER',         NULL, 1);
 
 INSERT INTO station (id, name, address, longitude, latitude, operator_name, open_time, status) VALUES
 (1, '西华大学西门充电站', '成都市金牛区土桥金周路999号', 103.976200, 30.730500, '西华能源', '00:00-24:00', 1),
@@ -73,9 +72,8 @@ INSERT INTO fault_ticket (ticket_no, device_id, station_id, reporter_id, fault_t
 ('FT20261205003', 10, 1, 2, '设备离线', '桩体离线，现场检查为网线松动', 2, 2, '重新插紧网线并重启桩体，已恢复正常', NOW() - INTERVAL 5 DAY, NOW() - INTERVAL 4 DAY);
 
 -- 6) 操作审计日志
--- 审计日志中的账号统一脱敏存储
 INSERT INTO sys_log (user_id, username, action, target, ip, create_time) VALUES
-(1, 'adm***', '登录系统', '管理员登录', '127.0.0.1', NOW() - INTERVAL 2 HOUR),
-(2, 'zha***', '变更设备状态', '设备 Z1-006 → 维护中', '127.0.0.1', NOW() - INTERVAL 5 HOUR),
-(1, 'adm***', '导出报表', '设备清单导出', '127.0.0.1', NOW() - INTERVAL 1 DAY);
+(1, 'admin', '登录系统', '管理员登录', '127.0.0.1', NOW() - INTERVAL 2 HOUR),
+(2, 'zhang', '变更设备状态', '设备 Z1-006 → 维护中', '127.0.0.1', NOW() - INTERVAL 5 HOUR),
+(1, 'admin', '导出报表', '设备清单导出', '127.0.0.1', NOW() - INTERVAL 1 DAY);
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.cpsharing.mapper.CreditMapper">
+
+    <select id="currentScore" resultType="java.lang.Integer">
+        SELECT after_val FROM credit_log
+        WHERE user_id = #{userId}
+        ORDER BY id DESC LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO credit_log (user_id, change_val, before_val, after_val, reason, create_time)
+        VALUES (#{userId}, #{changeVal}, #{beforeVal}, #{afterVal}, #{reason}, NOW())
+    </insert>
+
+    <select id="selectLogs" resultType="java.util.Map">
+        SELECT id, user_id AS userId, change_val AS changeVal, before_val AS beforeVal,
+               after_val AS afterVal, reason, create_time AS createTime
+        FROM credit_log
+        <where>
+            <if test="userId != null">user_id = #{userId}</if>
+        </where>
+        ORDER BY id DESC LIMIT 100
+    </select>
+</mapper>

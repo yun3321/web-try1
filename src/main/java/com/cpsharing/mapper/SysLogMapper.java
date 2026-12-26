@@ -11,4 +11,9 @@ public interface SysLogMapper {
                @Param("ip") String ip);
 
     List<Map<String, Object>> selectAll(@Param("limit") Integer limit);
+
+    /** 按关键字/操作人筛选审计日志 */
+    List<Map<String, Object>> selectFiltered(@Param("keyword") String keyword,
+                                             @Param("username") String username,
+                                             @Param("limit") Integer limit);
 }

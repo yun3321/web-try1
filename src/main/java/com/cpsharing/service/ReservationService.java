@@ -1,8 +1,6 @@
 package com.cpsharing.service;
 
 import com.cpsharing.common.BizException;
-import com.cpsharing.common.security.AuditService;
-import com.cpsharing.common.security.ValidationUtil;
 import com.cpsharing.dto.ReservationRequest;
 import com.cpsharing.entity.Device;
 import com.cpsharing.entity.Reservation;
@@ -24,27 +22,26 @@ public class ReservationService {
     private final DeviceMapper deviceMapper;
     private final CreditMapper creditMapper;
     private final DeviceService deviceService;
-    private final AuditService auditService;
 
     public ReservationService(ReservationMapper reservationMapper, DeviceMapper deviceMapper,
-                              CreditMapper creditMapper, DeviceService deviceService,
-                              AuditService auditService) {
+                              CreditMapper creditMapper, DeviceService deviceService) {
         this.reservationMapper = reservationMapper;
         this.deviceMapper = deviceMapper;
         this.creditMapper = creditMapper;
         this.deviceService = deviceService;
-        this.auditService = auditService;
     }
 
     /** 预约：校验设备可用、时间合法、无时间冲突，超时未到扣信用分由 releaseTimeout 负责 */
     public Reservation create(Long userId, ReservationRequest req) {
-        if (req.getDeviceId() == null || req.getDeviceId() <= 0) {
+        if (req == null || req.getDeviceId() == null) {
             throw new BizException("请选择要预约的充电桩");
         }
-        ValidationUtil.checkRange(req.getHours(), 1, 3, "预约时长");
         Device device = deviceMapper.selectById(req.getDeviceId());
         if (device == null) {
             throw new BizException(404, "充电桩不存在");
+        }
+        if (device.getStationStatus() != null && device.getStationStatus() == 0) {
+            throw new BizException("该站点已停用，暂不可预约");
         }
         if (device.getStatus() != null && (device.getStatus() == 2 || device.getStatus() == 3)) {
             throw new BizException("该充电桩正在维护或离线，暂不可预约");
@@ -56,6 +53,9 @@ public class ReservationService {
             throw new BizException("预约时间格式不正确");
         }
         int hours = req.getHours() == null || req.getHours() < 1 ? 1 : req.getHours();
+        if (hours > 12) {
+            throw new BizException("单次预约最长 12 小时");
+        }
         LocalDateTime end = start.plusHours(hours);
         if (start.isBefore(LocalDateTime.now().minusMinutes(5))) {
             throw new BizException("不能预约过去的时间");
@@ -76,9 +76,7 @@ public class ReservationService {
         r.setStatus(0);
         r.setQueueNo(today + 1);
         reservationMapper.insert(r);
-        Reservation saved = reservationMapper.selectById(r.getId());
-        auditService.log(userId, null, "提交预约", "预约单 " + saved.getId(), null);
-        return saved;
+        return reservationMapper.selectById(r.getId());
     }
 
     /** 到站签到：状态 0 → 1，同时把设备置为占用 */
@@ -87,19 +85,22 @@ public class ReservationService {
         if (r == null) throw new BizException(404, "预约不存在");
         if (!r.getUserId().equals(userId)) throw new BizException(403, "只能操作自己的预约");
         if (r.getStatus() != 0) throw new BizException("该预约已签到或已失效");
+        // 设备可能已被别人占用/维护，此时仍允许签到（到站排队），但只在设备空闲时才改状态
+        Device d = deviceMapper.selectById(r.getDeviceId());
+        if (d == null) throw new BizException(404, "预约的充电桩不存在");
+        if (d.getStatus() != null && d.getStatus() == 0) {
+            deviceService.changeStatus(r.getDeviceId(), 1, userId, "预约到站签到");
+        }
         reservationMapper.updateStatus(id, 1);
-        deviceService.changeStatus(r.getDeviceId(), 1, userId, "预约到站签到");
-        auditService.log(userId, null, "到站签到", "预约单 " + id, null);
     }
 
-    /** 取消预约 */
+    /** 取消预约（设备若因签到被占用，则恢复为空闲） */
     public void cancel(Long id, Long userId) {
         Reservation r = reservationMapper.selectById(id);
         if (r == null) throw new BizException(404, "预约不存在");
         if (!r.getUserId().equals(userId)) throw new BizException(403, "只能操作自己的预约");
         if (r.getStatus() != 0) throw new BizException("该预约已无法取消");
         reservationMapper.updateStatus(id, 4);
-        auditService.log(userId, null, "取消预约", "预约单 " + id, null);
     }
 
     /** 超时释放：开始时间已过 30 分钟仍未签到 → 状态 3，扣信用分 5 分 */
@@ -112,18 +113,29 @@ public class ReservationService {
             if (changed == 0) continue;   // 已被其它请求处理，避免重复扣分
             Integer before = creditMapper.currentScore(r.getUserId());
             int b = before == null ? 100 : before;
-            creditMapper.insert(r.getUserId(), -5, b, b - 5, "预约超时未到站（预约号 " + r.getId() + "）");
+            int after = Math.max(0, b - 5);
+            creditMapper.insert(r.getUserId(), after - b, b, after,
+                    "预约超时未到站（预约号 " + r.getId() + "）");
             n++;
         }
         return n;
+    }
+
+    /** 已签到且已过结束时间的预约自动完成 */
+    public int finishCheckedIn() {
+        return reservationMapper.finishCheckedIn(LocalDateTime.now());
     }
 
     public List<Reservation> myList(Long userId) {
         return reservationMapper.selectByUser(userId);
     }
 
+    public List<Reservation> all() {
+        return reservationMapper.selectAll();
+    }
+
+    /** 管理员视图（站点管理员只看自己站点） */
     public List<Reservation> all(Long stationId) {
-        // stationId 非空时仅返回该站点数据，用于站点管理员的数据隔离
-        return reservationMapper.selectAll(stationId);
+        return reservationMapper.selectAllScoped(stationId);
     }
 }

@@ -3,25 +3,43 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.cpsharing.mapper.UserMapper">
 
-    <select id="selectByUsername" resultType="com.cpsharing.entity.SysUser">
-        SELECT id, username, password, real_name AS realName, phone, role,
-               station_id AS stationId, status, create_time AS createTime,
-               IFNULL(login_fail, 0) AS loginFail, lock_until AS lockUntil
+    <resultMap id="UserMap" type="com.cpsharing.entity.SysUser">
+        <id property="id" column="id"/>
+        <result property="username" column="username"/>
+        <result property="password" column="password"/>
+        <result property="realName" column="real_name"/>
+        <result property="phone" column="phone"/>
+        <result property="role" column="role"/>
+        <result property="stationId" column="station_id"/>
+        <result property="stationName" column="station_name"/>
+        <result property="status" column="status"/>
+        <result property="createTime" column="create_time"/>
+        <result property="loginFail" column="login_fail"/>
+        <result property="lockUntil" column="lock_until"/>
+    </resultMap>
+
+    <select id="selectByUsername" resultMap="UserMap">
+        SELECT id, username, password, real_name, phone, role,
+               station_id, status, create_time,
+               IFNULL(login_fail, 0) AS login_fail, lock_until
         FROM sys_user
         WHERE username = #{username}
     </select>
 
-    <select id="selectById" resultType="com.cpsharing.entity.SysUser">
-        SELECT id, username, password, real_name AS realName, phone, role,
-               station_id AS stationId, status, create_time AS createTime,
-               IFNULL(login_fail, 0) AS loginFail, lock_until AS lockUntil
+    <select id="selectById" resultMap="UserMap">
+        SELECT id, username, password, real_name, phone, role,
+               station_id, status, create_time,
+               IFNULL(login_fail, 0) AS login_fail, lock_until
         FROM sys_user WHERE id = #{id}
     </select>
 
-    <select id="selectAll" resultType="com.cpsharing.entity.SysUser">
-        SELECT id, username, real_name AS realName, phone, role,
-               station_id AS stationId, status, create_time AS createTime
-        FROM sys_user ORDER BY id
+    <select id="selectAll" resultMap="UserMap">
+        SELECT u.id, u.username, u.real_name, u.phone, u.role,
+               u.station_id, s.name AS station_name, u.status, u.create_time,
+               IFNULL(u.login_fail, 0) AS login_fail, u.lock_until
+        FROM sys_user u
+        LEFT JOIN station s ON u.station_id = s.id
+        ORDER BY u.id
     </select>
 
     <update id="updatePassword">
@@ -48,4 +66,32 @@
         INSERT INTO sys_user (username, password, real_name, phone, role, station_id, status, create_time)
         VALUES (#{username}, #{password}, #{realName}, #{phone}, #{role}, #{stationId}, 1, NOW())
     </insert>
+
+    <insert id="insertUser" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_user (username, password, real_name, phone, role, station_id, status, create_time)
+        VALUES (#{username}, #{password}, #{realName}, #{phone}, #{role}, #{stationId},
+                COALESCE(#{status}, 1), NOW())
+    </insert>
+
+    <update id="updateUser">
+        UPDATE sys_user
+        SET real_name = #{realName}, phone = #{phone}, role = #{role}, station_id = #{stationId}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE sys_user SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <delete id="deleteUser">
+        DELETE FROM sys_user WHERE id = #{id}
+    </delete>
+
+    <select id="countStationAdmins" resultType="int">
+        SELECT COUNT(*) FROM sys_user WHERE station_id = #{stationId}
+    </select>
+
+    <select id="countAll" resultType="int">
+        SELECT COUNT(*) FROM sys_user
+    </select>
 </mapper>

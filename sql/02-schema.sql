@@ -23,8 +23,6 @@ CREATE TABLE sys_user (
     station_id  BIGINT                COMMENT '站点管理员所属站点',
     status      TINYINT      NOT NULL DEFAULT 1 COMMENT '1正常 0禁用',
     create_time DATETIME,
-    login_fail  INT          NOT NULL DEFAULT 0 COMMENT '连续登录失败次数',
-    lock_until  DATETIME              COMMENT '锁定截止时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户表';

@@ -32,4 +32,18 @@ public class PricePlan {
     public void setServiceFee(BigDecimal serviceFee) { this.serviceFee = serviceFee; }
     public Integer getStatus() { return status; }
     public void setStatus(Integer status) { this.status = status; }
+
+    /** 某一时段每度合价（电价 + 服务费） */
+    public BigDecimal totalPrice(String priceType) {
+        BigDecimal p;
+        if ("峰".equals(priceType)) {
+            p = peakPrice;
+        } else if ("谷".equals(priceType)) {
+            p = valleyPrice;
+        } else {
+            p = flatPrice;
+        }
+        BigDecimal sf = serviceFee == null ? BigDecimal.ZERO : serviceFee;
+        return (p == null ? BigDecimal.ZERO : p).add(sf);
+    }
 }
