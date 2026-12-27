@@ -1,6 +1,7 @@
 package com.cpsharing.service;
 
 import com.cpsharing.common.BizException;
+import com.cpsharing.common.security.SecurityUtils;
 import com.cpsharing.dto.ChargeRequest;
 import com.cpsharing.dto.StopChargeRequest;
 import com.cpsharing.entity.ChargingOrder;
@@ -53,10 +54,29 @@ public class BillingService {
 
     @Transactional(rollbackFor = Exception.class)
     public ChargingOrder start(Long userId, ChargeRequest req) {
+        if (req == null || req.getDeviceId() == null) {
+            throw new BizException(400, "请选择充电桩");
+        }
         Device device = deviceMapper.selectById(req.getDeviceId());
         if (device == null) throw new BizException(404, "充电桩不存在");
         if (device.getStatus() != null && (device.getStatus() == 2 || device.getStatus() == 3)) {
             throw new BizException("该充电桩正在维护或离线，不能充电");
+        }
+        // 预约发起充电：预约必须属于本人、与当前充电桩一致且仍在有效期内
+        Reservation reservation = null;
+        if (req.getReservationId() != null) {
+            reservation = reservationMapper.selectById(req.getReservationId());
+            if (reservation == null) throw new BizException(404, "预约不存在");
+            if (!userId.equals(reservation.getUserId())) {
+                throw new BizException(403, "只能使用自己的预约");
+            }
+            if (!device.getId().equals(reservation.getDeviceId())) {
+                throw new BizException(400, "预约与充电桩不匹配");
+            }
+            if (reservation.getStatus() == null
+                    || (reservation.getStatus() != 0 && reservation.getStatus() != 1)) {
+                throw new BizException("该预约已失效");
+            }
         }
         ChargingOrder running = orderMapper.selectRunningByDevice(device.getId());
         if (running != null) throw new BizException("该充电桩正在充电中，请先结束上一笔订单");
@@ -74,11 +94,8 @@ public class BillingService {
         orderMapper.insert(o);
 
         deviceService.changeStatus(device.getId(), 1, userId, "开始充电");
-        if (req.getReservationId() != null) {
-            Reservation r = reservationMapper.selectById(req.getReservationId());
-            if (r != null && r.getStatus() != null && r.getStatus() == 0) {
-                reservationMapper.updateStatus(r.getId(), 1);
-            }
+        if (reservation != null && reservation.getStatus() == 0) {
+            reservationMapper.updateStatus(reservation.getId(), 1);
         }
         return orderMapper.selectById(o.getId());
     }
@@ -86,6 +103,9 @@ public class BillingService {
     /** 结束充电并按峰谷电价计费 */
     @Transactional(rollbackFor = Exception.class)
     public ChargingOrder stop(Long userId, StopChargeRequest req) {
+        if (req == null || req.getOrderId() == null) {
+            throw new BizException(400, "请选择要结束的订单");
+        }
         ChargingOrder o = orderMapper.selectById(req.getOrderId());
         if (o == null) throw new BizException(404, "订单不存在");
         if (!o.getUserId().equals(userId)) throw new BizException(403, "只能操作自己的订单");
@@ -141,22 +161,85 @@ public class BillingService {
     }
 
     public List<ChargingOrder> myOrders(Long userId) {
-        return orderMapper.selectByUser(userId);
+        return maskNames(orderMapper.selectByUser(userId));
     }
 
     public List<ChargingOrder> all(Integer status) {
-        return orderMapper.selectAll(status);
+        return maskNames(orderMapper.selectAll(status));
     }
 
     /** 管理员视图：站点管理员只看自己站点的订单 */
     public List<ChargingOrder> all(Integer status, Long stationId) {
         if (stationId == null) {
-            return orderMapper.selectAll(status);
+            return maskNames(orderMapper.selectAll(status));
         }
-        return orderMapper.selectScoped(status, stationId);
+        return maskNames(orderMapper.selectScoped(status, stationId));
+    }
+
+    /**
+     * 导出订单 CSV：车主姓名已脱敏，不包含手机号、用户编号等个人信息。
+     * 同时做 CSV 注入防护（以 = + - @ 开头的单元格前置单引号）。
+     */
+    public String exportCsv(Integer status, Long stationId) {
+        List<ChargingOrder> list = all(status, stationId);
+        StringBuilder sb = new StringBuilder();
+        sb.append("订单号,车主,桩号,站点,电量(度),时长(分钟),时段,电费(元),服务费(元),合计(元),状态,开始时间,结束时间,支付时间\n");
+        for (ChargingOrder o : list) {
+            sb.append(csvCell(o.getOrderNo())).append(',')
+                    .append(csvCell(o.getUserName())).append(',')
+                    .append(csvCell(o.getDeviceNo())).append(',')
+                    .append(csvCell(o.getStationName())).append(',')
+                    .append(csvCell(o.getPowerKwh())).append(',')
+                    .append(csvCell(o.getDurationMin())).append(',')
+                    .append(csvCell(o.getPriceType())).append(',')
+                    .append(csvCell(o.getElecFee())).append(',')
+                    .append(csvCell(o.getServiceFee())).append(',')
+                    .append(csvCell(o.getTotalFee())).append(',')
+                    .append(csvCell(orderStatus(o.getStatus()))).append(',')
+                    .append(csvCell(o.getStartTime())).append(',')
+                    .append(csvCell(o.getEndTime())).append(',')
+                    .append(csvCell(o.getPayTime())).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private String orderStatus(Integer status) {
+        if (status == null) return "";
+        switch (status) {
+            case 0: return "充电中";
+            case 1: return "待支付";
+            case 2: return "已支付";
+            case 3: return "已取消";
+            default: return String.valueOf(status);
+        }
+    }
+
+    /** CSV 单元格转义 + 防公式注入（Excel 会把 = + - @ 开头的内容当公式执行） */
+    private String csvCell(Object value) {
+        if (value == null) return "\"\"";
+        String s = String.valueOf(value);
+        char first = s.isEmpty() ? ' ' : s.charAt(0);
+        if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+            s = "'" + s;
+        }
+        return "\"" + s.replace("\"", "\"\"") + "\"";
     }
 
     public ChargingOrder running(Long userId) {
-        return orderMapper.selectRunningByUser(userId);
+        ChargingOrder o = orderMapper.selectRunningByUser(userId);
+        if (o != null) {
+            o.setUserName(SecurityUtils.maskName(o.getUserName()));
+        }
+        return o;
+    }
+
+    /** 列表中的车主姓名脱敏后返回 */
+    private List<ChargingOrder> maskNames(List<ChargingOrder> list) {
+        if (list != null) {
+            for (ChargingOrder o : list) {
+                o.setUserName(SecurityUtils.maskName(o.getUserName()));
+            }
+        }
+        return list;
     }
 }

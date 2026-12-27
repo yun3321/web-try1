@@ -1,1 +1,4 @@
+com\cpsharing\PasswordServiceTest.class
+com\cpsharing\CaptchaServiceTest.class
 com\cpsharing\SmokeTest.class
+com\cpsharing\AuthServiceTest.class

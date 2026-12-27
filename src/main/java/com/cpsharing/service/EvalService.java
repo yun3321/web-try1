@@ -1,6 +1,7 @@
 package com.cpsharing.service;
 
 import com.cpsharing.common.BizException;
+import com.cpsharing.common.security.SecurityUtils;
 import com.cpsharing.entity.Eval;
 import com.cpsharing.mapper.CreditMapper;
 import com.cpsharing.mapper.EvalMapper;
@@ -50,7 +51,14 @@ public class EvalService {
     }
 
     public List<Eval> list() {
-        return evalMapper.selectAll();
+        List<Eval> list = evalMapper.selectAll();
+        if (list != null) {
+            for (Eval e : list) {
+                // 评价列表公开展示，评价人姓名脱敏
+                e.setUserName(SecurityUtils.maskName(e.getUserName()));
+            }
+        }
+        return list;
     }
 
     public List<Map<String, Object>> stationAvg() {

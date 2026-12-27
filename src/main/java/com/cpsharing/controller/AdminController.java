@@ -44,6 +44,12 @@ public class AdminController {
         return Result.ok(adminService.users(keyword, role, status));
     }
 
+    /** 编辑前读取原始用户资料（仅平台管理员），列表接口中的姓名/手机号仍保持脱敏 */
+    @GetMapping("/users/{id}")
+    public Result<SysUser> userDetail(@PathVariable("id") Long id) {
+        return Result.ok(adminService.userDetail(id));
+    }
+
     /** 新建用户 */
     @PostMapping("/users")
     public Result<SysUser> createUser(@RequestBody UserRequest req, HttpServletRequest request) {

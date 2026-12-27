@@ -34,7 +34,13 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         // 其余资源仍限制同源，图片允许 data: 以支持内联图标。
         response.setHeader("Content-Security-Policy",
                 "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-                        + "script-src 'self' 'unsafe-inline'; connect-src 'self'");
+                        + "script-src 'self' 'unsafe-inline'; connect-src 'self'; "
+                        + "base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+        response.setHeader("Permissions-Policy", "geolocation=(self), camera=(), microphone=()");
+        // 接口响应不缓存，避免浏览器/代理缓存含个人信息的返回内容
+        if (request.getRequestURI().startsWith("/api/")) {
+            response.setHeader("Cache-Control", "no-store");
+        }
 
         // 会话 CSRF Token 初始化
         HttpSession session = request.getSession(false);

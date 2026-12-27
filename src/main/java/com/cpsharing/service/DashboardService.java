@@ -3,7 +3,6 @@ package com.cpsharing.service;
 import com.cpsharing.common.Scope;
 import com.cpsharing.mapper.ChargingOrderMapper;
 import com.cpsharing.mapper.DeviceMapper;
-import com.cpsharing.mapper.EvalMapper;
 import com.cpsharing.mapper.FaultTicketMapper;
 import com.cpsharing.mapper.StationMapper;
 import org.springframework.stereotype.Service;
@@ -19,16 +18,13 @@ public class DashboardService {
     private final ChargingOrderMapper orderMapper;
     private final DeviceMapper deviceMapper;
     private final FaultTicketMapper ticketMapper;
-    private final EvalMapper evalMapper;
     private final StationMapper stationMapper;
 
     public DashboardService(ChargingOrderMapper orderMapper, DeviceMapper deviceMapper,
-                            FaultTicketMapper ticketMapper, EvalMapper evalMapper,
-                            StationMapper stationMapper) {
+                            FaultTicketMapper ticketMapper, StationMapper stationMapper) {
         this.orderMapper = orderMapper;
         this.deviceMapper = deviceMapper;
         this.ticketMapper = ticketMapper;
-        this.evalMapper = evalMapper;
         this.stationMapper = stationMapper;
     }
 
@@ -71,15 +67,14 @@ public class DashboardService {
         int pending1 = stationId == null ? ticketMapper.countByStatus(1) : ticketMapper.countByStatusScoped(1, stationId);
         m.put("pendingTickets", pending0 + pending1);
 
-        Map<String, Object> avg = evalMapper.avgScore();
-        m.put("avgScore", avg == null ? 0 : avg.get("avgScore"));
-        m.put("evalCount", avg == null ? 0 : avg.get("cnt"));
-
         Map<String, Object> stat = stationMapper.stat(stationId);
         if (stat != null) {
             m.put("stationTotal", stat.get("stationTotal"));
             m.put("activeReservations", stat.get("activeReservations"));
             m.put("unpaidOrders", stat.get("unpaidOrders"));
+            // 评分与评价数同样按站点范围统计，避免站点管理员看到其他站点的数据
+            m.put("avgScore", stat.get("avgScore"));
+            m.put("evalCount", stat.get("evalCount"));
         }
         m.put("stationId", stationId);
         return m;

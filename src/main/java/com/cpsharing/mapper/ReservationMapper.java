@@ -28,11 +28,11 @@ public interface ReservationMapper {
 
     int updateStatus(@Param("id") Long id, @Param("status") Integer status);
 
-    /** 超时释放：开始时间已过 30 分钟仍未签到的预约 */
-    List<Reservation> selectTimeout(@Param("now") LocalDateTime now);
+    /** 超时释放：开始时间已过 30 分钟仍未签到的预约；stationId 非空时只处理该站点 */
+    List<Reservation> selectTimeout(@Param("now") LocalDateTime now, @Param("stationId") Long stationId);
 
     int cancelOthersByDevice(@Param("deviceId") Long deviceId, @Param("userId") Long userId);
 
-    /** 超过结束时间仍处于已签到状态的预约，自动置为已完成 */
-    int finishCheckedIn(@Param("now") LocalDateTime now);
+    /** 超过结束时间仍处于已签到状态的预约，自动置为已完成；stationId 非空时只处理该站点 */
+    int finishCheckedIn(@Param("now") LocalDateTime now, @Param("stationId") Long stationId);
 }

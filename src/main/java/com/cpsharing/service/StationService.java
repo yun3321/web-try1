@@ -3,6 +3,7 @@ package com.cpsharing.service;
 import com.cpsharing.common.BizException;
 import com.cpsharing.common.Geo;
 import com.cpsharing.common.PageResult;
+import com.cpsharing.common.security.ValidationUtil;
 import com.cpsharing.dto.StationQuery;
 import com.cpsharing.entity.PricePlan;
 import com.cpsharing.entity.Station;
@@ -94,22 +95,34 @@ public class StationService {
         if (station.getName() == null || station.getName().trim().isEmpty()) {
             throw new BizException("站点名称不能为空");
         }
-        if (station.getName().trim().length() > 100) {
-            throw new BizException("站点名称不能超过 100 个字");
-        }
+        station.setName(station.getName().trim());
+        ValidationUtil.checkSafeText(station.getName(), 100, "站点名称");
         if (station.getLongitude() == null || station.getLatitude() == null) {
             throw new BizException("经纬度不能为空，否则无法计算距离");
         }
         validateCoord(station.getLongitude(), station.getLatitude());
         if (station.getAddress() == null || station.getAddress().trim().isEmpty()) {
             station.setAddress("");
+        } else {
+            station.setAddress(station.getAddress().trim());
+        }
+        ValidationUtil.checkSafeText(station.getAddress(), 200, "站点地址");
+        if (station.getOperatorName() != null) {
+            station.setOperatorName(station.getOperatorName().trim());
+            ValidationUtil.checkSafeText(station.getOperatorName(), 100, "运营商");
         }
         if (station.getStatus() == null) {
             station.setStatus(1);
         }
+        if (station.getStatus() != 0 && station.getStatus() != 1) {
+            throw new BizException("站点状态只能是 1（营业）或 0（停用）");
+        }
         if (station.getOpenTime() == null || station.getOpenTime().trim().isEmpty()) {
             station.setOpenTime("00:00-24:00");
+        } else {
+            station.setOpenTime(station.getOpenTime().trim());
         }
+        ValidationUtil.checkSafeText(station.getOpenTime(), 50, "营业时间");
         stationMapper.insert(station);
     }
 
@@ -121,10 +134,24 @@ public class StationService {
         if (station.getName() == null || station.getName().trim().isEmpty()) {
             throw new BizException("站点名称不能为空");
         }
+        station.setName(station.getName().trim());
+        ValidationUtil.checkSafeText(station.getName(), 100, "站点名称");
         if (station.getLongitude() == null || station.getLatitude() == null) {
             throw new BizException("经纬度不能为空");
         }
         validateCoord(station.getLongitude(), station.getLatitude());
+        if (station.getAddress() != null) {
+            station.setAddress(station.getAddress().trim());
+            ValidationUtil.checkSafeText(station.getAddress(), 200, "站点地址");
+        }
+        if (station.getOperatorName() != null) {
+            station.setOperatorName(station.getOperatorName().trim());
+            ValidationUtil.checkSafeText(station.getOperatorName(), 100, "运营商");
+        }
+        if (station.getOpenTime() != null) {
+            station.setOpenTime(station.getOpenTime().trim());
+            ValidationUtil.checkSafeText(station.getOpenTime(), 50, "营业时间");
+        }
         stationMapper.update(station);
     }
 

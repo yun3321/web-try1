@@ -1,6 +1,7 @@
 package com.cpsharing.service;
 
 import com.cpsharing.common.BizException;
+import com.cpsharing.common.security.SecurityUtils;
 import com.cpsharing.dto.ReservationRequest;
 import com.cpsharing.entity.Device;
 import com.cpsharing.entity.Reservation;
@@ -106,7 +107,13 @@ public class ReservationService {
     /** 超时释放：开始时间已过 30 分钟仍未签到 → 状态 3，扣信用分 5 分 */
     @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public int releaseTimeout() {
-        List<Reservation> list = reservationMapper.selectTimeout(LocalDateTime.now());
+        return releaseTimeout(null);
+    }
+
+    /** 超时释放（按站点范围）：stationId 为空表示全平台 */
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
+    public int releaseTimeout(Long stationId) {
+        List<Reservation> list = reservationMapper.selectTimeout(LocalDateTime.now(), stationId);
         int n = 0;
         for (Reservation r : list) {
             int changed = reservationMapper.updateStatus(r.getId(), 3);
@@ -123,19 +130,34 @@ public class ReservationService {
 
     /** 已签到且已过结束时间的预约自动完成 */
     public int finishCheckedIn() {
-        return reservationMapper.finishCheckedIn(LocalDateTime.now());
+        return finishCheckedIn(null);
+    }
+
+    /** 已签到且已过结束时间的预约自动完成（按站点范围） */
+    public int finishCheckedIn(Long stationId) {
+        return reservationMapper.finishCheckedIn(LocalDateTime.now(), stationId);
     }
 
     public List<Reservation> myList(Long userId) {
-        return reservationMapper.selectByUser(userId);
+        return maskNames(reservationMapper.selectByUser(userId));
     }
 
     public List<Reservation> all() {
-        return reservationMapper.selectAll();
+        return maskNames(reservationMapper.selectAll());
     }
 
     /** 管理员视图（站点管理员只看自己站点） */
     public List<Reservation> all(Long stationId) {
-        return reservationMapper.selectAllScoped(stationId);
+        return maskNames(reservationMapper.selectAllScoped(stationId));
+    }
+
+    /** 列表中的预约人姓名脱敏后返回 */
+    private List<Reservation> maskNames(List<Reservation> list) {
+        if (list != null) {
+            for (Reservation r : list) {
+                r.setUserName(SecurityUtils.maskName(r.getUserName()));
+            }
+        }
+        return list;
     }
 }

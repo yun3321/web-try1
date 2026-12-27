@@ -76,10 +76,11 @@
         UPDATE reservation SET status = #{status} WHERE id = #{id}
     </update>
 
-    <!-- 超时释放：开始时间已过 30 分钟仍为"待签到"的预约 -->
+    <!-- 超时释放：开始时间已过 30 分钟仍为"待签到"的预约；站点管理员只处理本站 -->
     <select id="selectTimeout" resultMap="ResMap">
         SELECT * FROM reservation
         WHERE status = 0 AND start_time &lt; DATE_SUB(#{now}, INTERVAL 30 MINUTE)
+        <if test="stationId != null">AND station_id = #{stationId}</if>
     </select>
 
     <update id="cancelOthersByDevice">
@@ -87,9 +88,10 @@
         WHERE device_id = #{deviceId} AND user_id = #{userId} AND status = 0
     </update>
 
-    <!-- 已签到但已过预约结束时间的，自动完成 -->
+    <!-- 已签到但已过预约结束时间的，自动完成；站点管理员只处理本站 -->
     <update id="finishCheckedIn">
         UPDATE reservation SET status = 2
         WHERE status = 1 AND end_time &lt; #{now}
+        <if test="stationId != null">AND station_id = #{stationId}</if>
     </update>
 </mapper>

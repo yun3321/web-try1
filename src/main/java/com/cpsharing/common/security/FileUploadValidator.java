@@ -4,6 +4,8 @@ import com.cpsharing.common.BizException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Set;
 import java.util.UUID;
 
@@ -53,9 +55,37 @@ public class FileUploadValidator {
         if ("pdf".equals(ext) && !"application/pdf".equals(mime)) {
             throw new BizException(400, "文件后缀与真实类型不一致");
         }
+        // 读取文件头魔数做二次校验，防止伪造 Content-Type 或仅改后缀绕过白名单
+        if (!magicMatches(file, ext)) {
+            throw new BizException(400, "文件内容与扩展名不一致，已拒绝上传");
+        }
 
         // 重命名落盘，不保留用户原始文件名，杜绝路径穿越与文件名注入
         return UUID.randomUUID().toString().replace("-", "") + "." + ext;
+    }
+
+    /** 校验文件头魔数：JPEG / PNG / PDF */
+    private boolean magicMatches(MultipartFile file, String ext) {
+        byte[] head = new byte[8];
+        int n;
+        try (InputStream in = file.getInputStream()) {
+            n = in.read(head);
+        } catch (IOException e) {
+            return false;
+        }
+        if (n < 4) {
+            return false;
+        }
+        if ("jpg".equals(ext) || "jpeg".equals(ext)) {
+            return (head[0] & 0xFF) == 0xFF && (head[1] & 0xFF) == 0xD8;
+        }
+        if ("png".equals(ext)) {
+            return (head[0] & 0xFF) == 0x89 && head[1] == 0x50 && head[2] == 0x4E && head[3] == 0x47;
+        }
+        if ("pdf".equals(ext)) {
+            return head[0] == 0x25 && head[1] == 0x50 && head[2] == 0x44 && head[3] == 0x46;
+        }
+        return false;
     }
 
     private String getExtension(String fileName) {

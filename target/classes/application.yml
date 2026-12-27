@@ -1,5 +1,20 @@
 server:
   port: 8080
+  servlet:
+    session:
+      # 30 分钟无操作会话自动失效
+      timeout: 30m
+      # 只使用 Cookie 传递会话，禁用 URL 重写（避免 jsessionid 出现在地址栏/日志中）
+      tracking-modes: cookie
+      cookie:
+        # 会话 Cookie 禁止脚本读取，降低 XSS 窃取会话的风险
+        http-only: true
+        same-site: Lax
+        # 生产环境启用 HTTPS 后打开 secure
+        # secure: true
+  error:
+    include-stacktrace: never
+    include-message: never
 
 spring:
   application:
@@ -7,8 +22,14 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/cpsharing?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
     username: root
-    password: root
+    # 本机 MySQL 实测密码；如你的环境不同，改这一行即可
+    password: "017210"
     driver-class-name: com.mysql.cj.jdbc.Driver
+  servlet:
+    multipart:
+      # 上传文件大小限制，与 FileUploadValidator 的 2MB 上限保持一致
+      max-file-size: 2MB
+      max-request-size: 2MB
   sql:
     init:
       # 每次启动都重建表并灌模拟数据；改了 schema.sql / data.sql 重启即可看到效果
@@ -24,4 +45,5 @@ mybatis:
 
 logging:
   level:
-    com.cpsharing.mapper: debug
+    # 不打印 SQL 参数，避免手机号、账号等敏感信息进入日志
+    com.cpsharing.mapper: warn

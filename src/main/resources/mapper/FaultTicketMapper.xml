@@ -69,6 +69,16 @@
         LIMIT 200
     </select>
 
+    <select id="selectByReporter" resultMap="TkMap">
+        SELECT <include refid="joinCols"/> <include refid="joinTables"/>
+        <where>
+            <if test="status != null">t.status = #{status}</if>
+            AND t.reporter_id = #{reporterId}
+        </where>
+        ORDER BY t.id DESC
+        LIMIT 100
+    </select>
+
     <update id="assign">
         UPDATE fault_ticket SET status = 1, handler_id = #{handlerId} WHERE id = #{id}
     </update>

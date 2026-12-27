@@ -3,6 +3,7 @@ package com.cpsharing.controller;
 import com.cpsharing.common.PageResult;
 import com.cpsharing.common.Result;
 import com.cpsharing.common.Scope;
+import com.cpsharing.common.security.AuditService;
 import com.cpsharing.dto.StationQuery;
 import com.cpsharing.entity.Station;
 import com.cpsharing.service.StationService;
@@ -14,9 +15,11 @@ import org.springframework.web.bind.annotation.*;
 public class StationController {
 
     private final StationService stationService;
+    private final AuditService auditService;
 
-    public StationController(StationService stationService) {
+    public StationController(StationService stationService, AuditService auditService) {
         this.stationService = stationService;
+        this.auditService = auditService;
     }
 
     @GetMapping
@@ -46,9 +49,11 @@ public class StationController {
             scope.assertOwnStation(scope.getStationId());
             station.setId(scope.getStationId());
             stationService.update(station);
+            auditService.logRequest(request, "修改站点", "站点 " + station.getId());
             return Result.ok();
         }
         stationService.save(station);
+        auditService.logRequest(request, "新增站点", "站点 " + station.getName());
         return Result.ok();
     }
 
@@ -60,6 +65,7 @@ public class StationController {
         }
         scope.assertOwnStation(station.getId());
         stationService.update(station);
+        auditService.logRequest(request, "修改站点", "站点 " + station.getId());
         return Result.ok();
     }
 
@@ -70,6 +76,7 @@ public class StationController {
         Scope scope = Scope.of(request);
         scope.assertOwnStation(id);
         stationService.changeStatus(id, status);
+        auditService.logRequest(request, "变更站点状态", "站点 " + id + " → " + status);
         return Result.ok();
     }
 
@@ -81,6 +88,7 @@ public class StationController {
         }
         scope.assertOwnStation(id);
         stationService.delete(id);
+        auditService.logRequest(request, "删除站点", "站点 " + id);
         return Result.ok();
     }
 }

@@ -1,6 +1,10 @@
 package com.cpsharing.service;
 
 import com.cpsharing.common.BizException;
+import com.cpsharing.common.security.AuditService;
+import com.cpsharing.common.security.PasswordService;
+import com.cpsharing.common.security.SecurityUtils;
+import com.cpsharing.common.security.ValidationUtil;
 import com.cpsharing.dto.UserRequest;
 import com.cpsharing.entity.PricePlan;
 import com.cpsharing.entity.SysUser;
@@ -15,27 +19,31 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** 系统管理：电价参数、用户管理、操作日志 */
+/** 系统管理：电价参数、用户管理、操作日志（所有关键操作写入脱敏审计日志） */
 @Service
 public class AdminService {
 
     /** 手机号脱敏：138****0003 */
     private static final Pattern PHONE = Pattern.compile("(\\d{3})\\d{4}(\\d{4})");
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{3,19}$");
-    private static final Pattern PASSWORD_PATTERN = Pattern.compile("^(?=.*[A-Za-z])(?=.*\\d)[A-Za-z0-9_@.*#]{6,20}$");
     private static final Pattern PHONE_PATTERN = Pattern.compile("^1[3-9]\\d{9}$");
 
     private final PricePlanMapper pricePlanMapper;
     private final UserMapper userMapper;
     private final SysLogMapper sysLogMapper;
     private final StationMapper stationMapper;
+    private final PasswordService passwordService;
+    private final AuditService auditService;
 
     public AdminService(PricePlanMapper pricePlanMapper, UserMapper userMapper,
-                        SysLogMapper sysLogMapper, StationMapper stationMapper) {
+                        SysLogMapper sysLogMapper, StationMapper stationMapper,
+                        PasswordService passwordService, AuditService auditService) {
         this.pricePlanMapper = pricePlanMapper;
         this.userMapper = userMapper;
         this.sysLogMapper = sysLogMapper;
         this.stationMapper = stationMapper;
+        this.passwordService = passwordService;
+        this.auditService = auditService;
     }
 
     public static String maskPhone(String phone) {
@@ -69,6 +77,9 @@ public class AdminService {
         if (plan.getServiceFee().signum() < 0) {
             throw new BizException("服务费不能为负数");
         }
+        if (plan.getServiceFee().compareTo(new BigDecimal("100")) > 0) {
+            throw new BizException("服务费数值异常，请填写 0~100 之间的数值");
+        }
         if (plan.getPeakStart() == null || plan.getPeakStart().isEmpty()) {
             plan.setPeakStart("08:00:00");
         }
@@ -78,28 +89,32 @@ public class AdminService {
         if (plan.getName() == null || plan.getName().isEmpty()) {
             plan.setName("标准峰谷电价");
         }
+        if (plan.getName().length() > 50) {
+            throw new BizException("方案名称不能超过 50 个字");
+        }
         pricePlanMapper.update(plan);
-        sysLogMapper.insert(opId, "admin", "修改电价方案", plan.getName(), ip);
+        audit(opId, "修改电价方案", plan.getName(), ip);
     }
 
-    /** 用户列表：手机号脱敏后返回，避免敏感信息外泄 */
+    /** 用户列表：手机号、姓名脱敏后返回，密码哈希不下发，避免敏感信息外泄 */
     public List<SysUser> users() {
         List<SysUser> list = userMapper.selectAll();
         for (SysUser u : list) {
             u.setPhone(maskPhone(u.getPhone()));
+            u.setRealName(SecurityUtils.maskName(u.getRealName()));
             u.setPassword(null);
         }
         return list;
     }
 
-    /** 用户列表：按关键字 / 角色 / 状态筛选 */
+    /** 用户列表：按关键字 / 角色 / 状态筛选（先用原始数据匹配，再脱敏返回，保证按姓名/手机号搜索仍然可用） */
     public List<SysUser> users(String keyword, String role, Integer status) {
-        List<SysUser> all = users();
+        List<SysUser> all = userMapper.selectAll();
         if (all == null) {
             return List.of();
         }
         String kw = keyword == null ? "" : keyword.trim();
-        return all.stream().filter(u -> {
+        List<SysUser> filtered = all.stream().filter(u -> {
             if (!kw.isEmpty()) {
                 boolean hit = (u.getUsername() != null && u.getUsername().contains(kw))
                         || (u.getRealName() != null && u.getRealName().contains(kw))
@@ -110,18 +125,58 @@ public class AdminService {
             if (status != null && (u.getStatus() == null || !u.getStatus().equals(status))) return false;
             return true;
         }).toList();
+        for (SysUser u : filtered) {
+            u.setPhone(maskPhone(u.getPhone()));
+            u.setRealName(SecurityUtils.maskName(u.getRealName()));
+            u.setPassword(null);
+        }
+        return filtered;
+    }
+
+    /**
+     * 编辑用户前获取原始资料：仅平台管理员可访问。
+     * 列表中姓名与手机号已脱敏，编辑弹窗需要原始姓名才能保存修改；
+     * 手机号仍按脱敏值返回（页面按“留空不修改”处理）。
+     */
+    public SysUser userDetail(Long id) {
+        if (id == null) throw new BizException("缺少用户编号");
+        SysUser u = userMapper.selectById(id);
+        if (u == null) throw new BizException(404, "用户不存在");
+        u.setPassword(null);
+        u.setPhone(maskPhone(u.getPhone()));
+        return u;
     }
 
     public List<Map<String, Object>> logs(int limit) {
-        return sysLogMapper.selectAll(limit <= 0 ? 100 : limit);
+        return maskLogs(sysLogMapper.selectAll(limit <= 0 ? 100 : limit));
     }
 
     public List<Map<String, Object>> logs(String keyword, String username, int limit) {
         int lim = limit <= 0 ? 100 : Math.min(limit, 500);
-        if ((keyword == null || keyword.isEmpty()) && (username == null || username.isEmpty())) {
-            return sysLogMapper.selectAll(lim);
+        // 日志中的操作人已脱敏存储；按完整账号筛选时先转换为脱敏形式，
+        // 按前 3 位短关键字筛选则保持原样，保证原有“按操作人筛选”功能仍然可用。
+        String userQuery = username == null ? null : username.trim();
+        if (userQuery != null && userQuery.length() > 3) {
+            userQuery = SecurityUtils.maskAccount(userQuery);
         }
-        return sysLogMapper.selectFiltered(keyword, username, lim);
+        if ((keyword == null || keyword.isEmpty())
+                && (userQuery == null || userQuery.isEmpty())) {
+            return maskLogs(sysLogMapper.selectAll(lim));
+        }
+        return maskLogs(sysLogMapper.selectFiltered(keyword, userQuery, lim));
+    }
+
+    /** 兼容历史日志：即使库里存有完整操作人账号，返回前也统一脱敏 */
+    private List<Map<String, Object>> maskLogs(List<Map<String, Object>> rows) {
+        if (rows != null) {
+            for (Map<String, Object> row : rows) {
+                Object username = row.get("username");
+                if (username != null) {
+                    row.put("username", SecurityUtils.maskAccount(String.valueOf(username)));
+                }
+            }
+        }
+        return rows;
     }
 
     /** 新建用户：平台管理员可以创建站管/车主等账号 */
@@ -135,11 +190,12 @@ public class AdminService {
         if (!USERNAME_PATTERN.matcher(username).matches()) {
             throw new BizException("账号须以字母开头，4-20 位字母、数字或下划线");
         }
-        if (!PASSWORD_PATTERN.matcher(password).matches()) {
-            throw new BizException("密码须为 6-20 位，且同时包含字母和数字");
-        }
+        ValidationUtil.checkPassword(password);
         if (realName.isEmpty()) {
             throw new BizException("请填写姓名");
+        }
+        if (realName.length() > 50) {
+            throw new BizException("姓名不能超过 50 个字");
         }
         if (!phone.isEmpty() && !PHONE_PATTERN.matcher(phone).matches()) {
             throw new BizException("手机号格式不正确");
@@ -158,17 +214,18 @@ public class AdminService {
         }
         SysUser user = new SysUser();
         user.setUsername(username);
-        user.setPassword(AuthService.hashPassword(password));
+        user.setPassword(passwordService.encode(password));
         user.setRealName(realName);
         user.setPhone(phone.isEmpty() ? null : phone);
         user.setRole(role);
         user.setStationId("STATION_ADMIN".equals(role) ? req.getStationId() : null);
         user.setStatus(req.getStatus() == null ? 1 : req.getStatus());
         userMapper.insertUser(user);
-        sysLogMapper.insert(opId, "admin", "新建用户", username, ip);
+        audit(opId, "新建用户", SecurityUtils.maskAccount(username), ip);
         SysUser saved = userMapper.selectById(user.getId());
         if (saved != null) {
             saved.setPhone(maskPhone(saved.getPhone()));
+            saved.setRealName(SecurityUtils.maskName(saved.getRealName()));
             saved.setPassword(null);
         }
         return saved;
@@ -184,6 +241,9 @@ public class AdminService {
                 ? old.getRealName() : req.getRealName().trim();
         String phone = req.getPhone() == null ? old.getPhone() : req.getPhone().trim();
         String role = req.getRole() == null || req.getRole().isEmpty() ? old.getRole() : req.getRole().trim();
+        if (realName.length() > 50) {
+            throw new BizException("姓名不能超过 50 个字");
+        }
         if (!"PLATFORM_ADMIN".equals(role) && !"STATION_ADMIN".equals(role) && !"DRIVER".equals(role)) {
             throw new BizException("角色不合法");
         }
@@ -208,7 +268,7 @@ public class AdminService {
         update.setRole(role);
         update.setStationId("STATION_ADMIN".equals(role) ? req.getStationId() : null);
         userMapper.updateUser(update);
-        sysLogMapper.insert(opId, "admin", "修改用户", old.getUsername(), ip);
+        audit(opId, "修改用户", SecurityUtils.maskAccount(old.getUsername()), ip);
     }
 
     /** 启用 / 禁用账号 */
@@ -231,7 +291,8 @@ public class AdminService {
             }
         }
         userMapper.updateStatus(id, status);
-        sysLogMapper.insert(opId, "admin", status == 1 ? "启用用户" : "禁用用户", u.getUsername(), ip);
+        audit(opId, status == 1 ? "启用用户" : "禁用用户",
+                SecurityUtils.maskAccount(u.getUsername()), ip);
     }
 
     /** 删除账号 */
@@ -245,19 +306,27 @@ public class AdminService {
             if (admins <= 1) throw new BizException("至少保留一个平台管理员账号");
         }
         userMapper.deleteUser(id);
-        sysLogMapper.insert(opId, "admin", "删除用户", u.getUsername(), ip);
+        audit(opId, "删除用户", SecurityUtils.maskAccount(u.getUsername()), ip);
     }
 
-    /** 重置用户密码 */
+    /** 重置用户密码：新密码同样以 BCrypt 加盐哈希入库 */
     public void resetPassword(Long id, String newPassword, Long opId, String ip) {
         if (id == null) throw new BizException("缺少用户编号");
         SysUser u = userMapper.selectById(id);
         if (u == null) throw new BizException(404, "用户不存在");
-        if (newPassword == null || !PASSWORD_PATTERN.matcher(newPassword).matches()) {
-            throw new BizException("新密码须为 6-20 位，且同时包含字母和数字");
-        }
-        userMapper.updatePassword(id, AuthService.hashPassword(newPassword));
+        ValidationUtil.checkPassword(newPassword);
+        userMapper.updatePassword(id, passwordService.encode(newPassword));
         userMapper.resetLoginFail(u.getUsername());
-        sysLogMapper.insert(opId, "admin", "重置密码", u.getUsername(), ip);
+        audit(opId, "重置密码", SecurityUtils.maskAccount(u.getUsername()), ip);
+    }
+
+    /** 审计日志：操作人账号统一脱敏后入库，避免日志泄露完整账号 */
+    private void audit(Long opId, String action, String target, String ip) {
+        String username = null;
+        if (opId != null) {
+            SysUser op = userMapper.selectById(opId);
+            if (op != null) username = op.getUsername();
+        }
+        auditService.log(opId, username, action, target, ip);
     }
 }

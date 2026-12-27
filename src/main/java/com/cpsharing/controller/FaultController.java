@@ -23,14 +23,17 @@ public class FaultController {
     /** 上报故障 */
     @PostMapping
     public Result<FaultTicket> report(@RequestBody TicketRequest req, HttpServletRequest request) {
-        return Result.ok(faultService.report(Scope.of(request).getUserId(), req));
+        return Result.ok(faultService.report(Scope.of(request), req));
     }
 
-    /** 工单列表：站点管理员只看自己站点 */
+    /** 工单列表：管理员看本站/全部，车主只看本人上报的工单 */
     @GetMapping
     public Result<List<FaultTicket>> list(@RequestParam(value = "status", required = false) Integer status,
                                           HttpServletRequest request) {
         Scope scope = Scope.of(request);
+        if (scope.isDriver()) {
+            return Result.ok(faultService.listByReporter(status, scope.getUserId()));
+        }
         Long sid = scope.isStationAdmin() ? scope.getStationId() : null;
         return Result.ok(faultService.list(status, sid));
     }
@@ -40,7 +43,7 @@ public class FaultController {
     public Result<Void> assign(@PathVariable("id") Long id,
                                @RequestParam("handlerId") Long handlerId,
                                HttpServletRequest request) {
-        faultService.assign(id, handlerId, request.getRemoteAddr());
+        faultService.assign(id, handlerId, Scope.of(request));
         return Result.ok();
     }
 
@@ -49,13 +52,13 @@ public class FaultController {
     public Result<Void> finish(@PathVariable("id") Long id,
                                @RequestParam("result") String result,
                                HttpServletRequest request) {
-        faultService.finish(id, result, Scope.of(request).getUserId());
+        faultService.finish(id, result, Scope.of(request));
         return Result.ok();
     }
 
     @PutMapping("/{id}/close")
-    public Result<Void> close(@PathVariable("id") Long id) {
-        faultService.close(id);
+    public Result<Void> close(@PathVariable("id") Long id, HttpServletRequest request) {
+        faultService.close(id, Scope.of(request));
         return Result.ok();
     }
 }

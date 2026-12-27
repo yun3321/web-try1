@@ -17,6 +17,9 @@ public interface FaultTicketMapper {
     /** 管理员视图：按站点隔离（站点管理员只能看到自己站点的工单） */
     List<FaultTicket> selectScoped(@Param("status") Integer status, @Param("stationId") Long stationId);
 
+    /** 车主视图：只返回本人上报的工单 */
+    List<FaultTicket> selectByReporter(@Param("status") Integer status, @Param("reporterId") Long reporterId);
+
     int assign(@Param("id") Long id, @Param("handlerId") Long handlerId);
 
     int finish(@Param("id") Long id, @Param("result") String result,

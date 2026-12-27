@@ -28,7 +28,7 @@ import java.util.Map;
 @RequestMapping("/api/upload")
 public class UploadController {
 
-    private static final Path UPLOAD_DIR = Paths.get("uploads");
+    private static final Path UPLOAD_DIR = Paths.get("uploads").toAbsolutePath().normalize();
 
     private final FileUploadValidator validator;
     private final AuditService auditService;
@@ -50,7 +50,7 @@ public class UploadController {
             }
             Path target = UPLOAD_DIR.resolve(storedName).normalize();
             // 二次校验：最终路径必须位于上传目录之内，防路径穿越
-            if (!target.startsWith(UPLOAD_DIR.normalize())) {
+            if (!target.startsWith(UPLOAD_DIR)) {
                 throw new BizException(400, "非法的文件路径");
             }
             file.transferTo(target.toFile());

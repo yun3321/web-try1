@@ -3,6 +3,7 @@ package com.cpsharing.controller;
 import com.cpsharing.common.PageResult;
 import com.cpsharing.common.Result;
 import com.cpsharing.common.Scope;
+import com.cpsharing.common.security.AuditService;
 import com.cpsharing.dto.DeviceQuery;
 import com.cpsharing.entity.Device;
 import com.cpsharing.service.DeviceService;
@@ -17,9 +18,11 @@ import java.util.Map;
 public class DeviceController {
 
     private final DeviceService deviceService;
+    private final AuditService auditService;
 
-    public DeviceController(DeviceService deviceService) {
+    public DeviceController(DeviceService deviceService, AuditService auditService) {
         this.deviceService = deviceService;
+        this.auditService = auditService;
     }
 
     @GetMapping
@@ -44,6 +47,7 @@ public class DeviceController {
             scope.assertOwnStation(device.getStationId());
         }
         deviceService.save(device);
+        auditService.logRequest(request, "新增设备", "桩号 " + device.getDeviceNo());
         return Result.ok();
     }
 
@@ -58,12 +62,14 @@ public class DeviceController {
             scope.assertOwnStation(device.getStationId());
         }
         deviceService.update(device);
+        auditService.logRequest(request, "修改设备", "设备 " + device.getId());
         return Result.ok();
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable("id") Long id, HttpServletRequest request) {
         deviceService.delete(id, Scope.of(request));
+        auditService.logRequest(request, "删除设备", "设备 " + id);
         return Result.ok();
     }
 
@@ -76,6 +82,7 @@ public class DeviceController {
         deviceService.detail(id, scope);
         deviceService.changeStatus(id, status, scope.getUserId(),
                 remark == null ? "手动变更" : remark);
+        auditService.logRequest(request, "变更设备状态", "设备 " + id + " → " + status);
         return Result.ok();
     }
 

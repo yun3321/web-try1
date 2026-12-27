@@ -1,6 +1,7 @@
 package com.cpsharing.controller;
 
 import com.cpsharing.common.Result;
+import com.cpsharing.common.security.AuditService;
 import com.cpsharing.entity.Eval;
 import com.cpsharing.service.EvalService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,9 +15,11 @@ import java.util.Map;
 public class EvalController {
 
     private final EvalService evalService;
+    private final AuditService auditService;
 
-    public EvalController(EvalService evalService) {
+    public EvalController(EvalService evalService, AuditService auditService) {
         this.evalService = evalService;
+        this.auditService = auditService;
     }
 
     private Long uid(HttpServletRequest request) {
@@ -26,6 +29,7 @@ public class EvalController {
     @PostMapping
     public Result<Void> submit(@RequestBody Eval eval, HttpServletRequest request) {
         evalService.submit(uid(request), eval);
+        auditService.logRequest(request, "提交评价", "站点 " + (eval == null ? "" : eval.getStationId()));
         return Result.ok();
     }
 
