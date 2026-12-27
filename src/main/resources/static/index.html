@@ -48,13 +48,19 @@ body{
 .who{
   display:flex; align-items:center; gap:10px; padding:6px 12px 6px 6px; border-radius:999px;
   background:#fff; border:1px solid var(--line); box-shadow:0 8px 20px -16px rgba(13,32,60,.55);
+  cursor:pointer; transition:.18s;
 }
+.who:hover{transform:translateY(-1px); box-shadow:0 12px 26px -16px rgba(13,32,60,.6)}
 .who .avatar{
   width:32px; height:32px; border-radius:50%; display:grid; place-items:center; font-weight:800;
   color:#04231a; background:var(--grad); font-size:13px;
 }
 .who .avatar.sa{background:var(--grad2); color:#fff}
 .who .avatar.dr{background:var(--grad3); color:#fff}
+.who .avatar{overflow:hidden}
+.who .avatar img{width:100%; height:100%; object-fit:cover; border-radius:50%; display:none}
+.who .avatar.has-img img{display:block}
+.who .avatar.has-img span{display:none}
 .who .name{font-size:13px; font-weight:700; line-height:1.15}
 .who .role{font-size:10.5px; color:var(--muted)}
 .iconbtn{
@@ -283,6 +289,15 @@ td .cellsub{font-size:11.5px; color:var(--muted)}
 .modal h3{margin:0 0 4px; font-size:17px}
 .modal .sub{font-size:12px; color:var(--muted); margin:0 0 16px}
 .modal .actions{display:flex; gap:10px; justify-content:flex-end; margin-top:18px}
+.profile-head{display:flex; align-items:center; gap:16px; margin:6px 0 16px}
+.profile-avatar{width:72px; height:72px; border-radius:50%; overflow:hidden; display:grid; place-items:center;
+  font-size:28px; font-weight:800; color:#04231a; background:var(--grad); flex:0 0 auto}
+.profile-avatar img{width:100%; height:100%; object-fit:cover}
+.profile-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:8px}
+.profile-section{margin-top:18px; padding-top:16px; border-top:1px solid var(--line)}
+.profile-section h3{font-size:15px}
+.profile-security{font-size:12px; color:var(--muted); background:#f8fbff; border:1px dashed #cfe0f2;
+  border-radius:12px; padding:10px 12px; line-height:1.75}
 
 /* ---------- 其他 ---------- */
 .empty{padding:34px 16px; text-align:center; color:var(--muted); font-size:13px}
@@ -321,13 +336,14 @@ td .cellsub{font-size:11.5px; color:var(--muted)}
     </div>
   </div>
   <div class="spacer"></div>
-  <div class="who" id="who">
-    <div class="avatar" id="avatar">?</div>
+  <div class="who" id="who" onclick="openProfile()" title="个人中心">
+    <div class="avatar" id="avatar"><span id="avatarInitial">?</span><img id="avatarImg" alt="头像"></div>
     <div>
       <div class="name" id="whoName">未登录</div>
       <div class="role" id="whoRole">-</div>
     </div>
   </div>
+  <button class="iconbtn" onclick="openProfile()">个人中心</button>
   <button class="iconbtn danger" onclick="logout()">退出登录</button>
 </header>
 
@@ -918,17 +934,189 @@ function closeModal(){ $('mask').classList.remove('on'); }
 async function loadMe(){
   const res = await api('/api/auth/me');
   const d = (res && res.data) || {};
-  if(!d.loginName && !d.username){ location.href = '/login.html'; return false; }
+  if(!d.username){ location.href = '/login.html'; return false; }
   ME = d;
   CSRF = d.csrfToken || '';
   ROLE = d.role || 'DRIVER';
+  const displayName = d.nickname || d.username || '未设置昵称';
   const avatar = $('avatar');
-  avatar.textContent = (d.loginName || d.username || '?').substring(0,1);
   avatar.className = 'avatar ' + (ROLE === 'STATION_ADMIN' ? 'sa' : (ROLE === 'DRIVER' ? 'dr' : ''));
-  $('whoName').textContent = d.loginName || d.username;
+  $('avatarInitial').textContent = displayName.substring(0, 1).toUpperCase();
+  if(d.avatar){
+    $('avatarImg').src = '/api/profile/avatar?v=' + Date.now();
+    avatar.classList.add('has-img');
+  } else {
+    avatar.classList.remove('has-img');
+    $('avatarImg').removeAttribute('src');
+  }
+  $('whoName').textContent = displayName;
+  $('whoName').title = '账号：' + (d.username || '');
   $('whoRole').textContent = ROLE_NAME[ROLE] || ROLE;
   applyRoleUI();
   return true;
+}
+
+/* =====================================================================
+ *  个人中心：昵称、头像、修改密码、最近登录
+ * ===================================================================== */
+async function openProfile(){
+  const res = await api('/api/profile/me');
+  if(!res || res.code !== 200 || !res.data){
+    toast((res && res.msg) || '加载个人中心失败', 'err');
+    return;
+  }
+  const p = res.data;
+  const initialText = (p.nickname || p.username || '?').substring(0, 1).toUpperCase();
+  const avatarHtml = p.avatar
+      ? `<img src="/api/profile/avatar?v=${Date.now()}" alt="头像">`
+      : `<span>${esc(initialText)}</span>`;
+  const logins = (p.recentLogins || []).map(x => `
+      <tr><td>${fmtTime(x.createTime)}</td><td>${esc(x.ip || '-')}</td></tr>`).join('')
+      || `<tr><td colspan="2"><div class="empty">暂无登录记录</div></td></tr>`;
+  openModal(`
+    <h3>个人中心</h3>
+    <p class="sub">账号：${esc(p.username || '')} · ${esc(ROLE_NAME[p.role] || p.role || '')}</p>
+    <div class="profile-head">
+      <div class="profile-avatar" id="pfAvatar">${avatarHtml}</div>
+      <div>
+        <div style="font-weight:700">${esc(p.nickname || p.username || '未设置昵称')}</div>
+        <div class="hint" style="margin-top:4px">支持 jpg / png，单张不超过 2MB</div>
+        <div class="profile-actions">
+          <input type="file" id="pfAvatarFile" accept="image/jpeg,image/png" style="display:none" onchange="uploadAvatar()">
+          <button class="btn sm" onclick="$('pfAvatarFile').click()">更换头像</button>
+          ${p.avatar ? '<button class="btn sm gray" onclick="removeAvatar()">移除头像</button>' : ''}
+        </div>
+      </div>
+    </div>
+
+    <div class="profile-section">
+      <h3>基本资料</h3>
+      <div class="form-grid">
+        <div class="field"><label>账号（不可修改）</label><input id="pfUsername" value="${esc(p.username || '')}" disabled></div>
+        <div class="field"><label>昵称</label><input id="pfNickname" maxlength="30" value="${esc(p.nickname || '')}"></div>
+        <div class="field"><label>真实姓名</label><input id="pfRealName" maxlength="50" value="${esc(p.realName || '')}"></div>
+        <div class="field"><label>手机号</label><input id="pfPhone" maxlength="11" value="${esc(p.phone || '')}"></div>
+        <div class="field"><label>角色</label><input value="${esc(ROLE_NAME[p.role] || p.role || '')}" disabled></div>
+        <div class="field"><label>所属站点</label><input value="${esc(p.stationName || '（不绑定）')}" disabled></div>
+      </div>
+      <div class="actions" style="justify-content:flex-start">
+        <button class="btn" onclick="saveProfile()">保存资料</button>
+      </div>
+    </div>
+
+    <div class="profile-section">
+      <h3>修改密码</h3>
+      <p class="sub">需验证原密码；修改后所有设备上的登录状态会失效，需要重新登录。</p>
+      <div class="form-grid">
+        <div class="field"><label>原密码</label><input id="pfOldPwd" type="password" autocomplete="current-password"></div>
+        <div class="field"><label>新密码</label><input id="pfNewPwd" type="password" autocomplete="new-password" placeholder="6~64 位，含字母和数字"></div>
+        <div class="field"><label>确认新密码</label><input id="pfNewPwd2" type="password" autocomplete="new-password"></div>
+      </div>
+      <div class="actions" style="justify-content:flex-start">
+        <button class="btn" onclick="changePassword()">修改密码</button>
+      </div>
+    </div>
+
+    <div class="profile-section">
+      <h3>账号安全</h3>
+      <div class="profile-security">
+        最近登录：${fmtTime(p.lastLoginTime)}${p.lastLoginIp ? ' · ' + esc(p.lastLoginIp) : ''}<br>
+        会话 30 分钟无操作自动失效；账号被禁用、密码被修改或管理员调整角色后，旧会话会立即失效。
+      </div>
+      <div class="tbl-wrap" style="margin-top:10px"><table>
+        <thead><tr><th>最近登录时间</th><th>来源 IP</th></tr></thead>
+        <tbody>${logins}</tbody>
+      </table></div>
+    </div>
+  `);
+}
+
+async function saveProfile(){
+  const body = {
+    nickname: $('pfNickname').value.trim(),
+    realName: $('pfRealName').value.trim(),
+    phone: $('pfPhone').value.trim()
+  };
+  if(!body.nickname){ toast('昵称不能为空', 'err'); return; }
+  if(!/^1\d{10}$/.test(body.phone)){ toast('请输入正确的 11 位手机号', 'err'); return; }
+  const data = await apiJson('/api/profile/me', body, 'PUT');
+  if(data.code === 200){
+    toast('资料已保存', 'ok');
+    await loadMe();
+    await openProfile();
+  } else {
+    toast(data.msg || '保存失败', 'err');
+  }
+}
+
+async function uploadAvatar(){
+  const input = $('pfAvatarFile');
+  const f = input && input.files && input.files[0];
+  if(!f) return;
+  if(!/\.(jpe?g|png)$/i.test(f.name)){
+    toast('仅支持 jpg / jpeg / png 图片', 'err');
+    input.value = '';
+    return;
+  }
+  if(f.size > 2 * 1024 * 1024){
+    toast('头像不能超过 2MB', 'err');
+    input.value = '';
+    return;
+  }
+  const fd = new FormData();
+  fd.append('file', f);
+  let res;
+  try {
+    res = await fetch('/api/profile/avatar', {
+      method: 'POST', headers: {'X-CSRF-Token': CSRF}, body: fd
+    });
+  } catch(e){
+    toast('网络连接失败，请确认服务已启动', 'err');
+    return;
+  }
+  if(res.status === 401){ location.href = '/login.html'; return; }
+  let data;
+  try { data = await res.json(); } catch(e){ data = {code:500, msg:'服务返回异常'}; }
+  if(data.code === 200){
+    toast('头像已更新', 'ok');
+    await loadMe();
+    await openProfile();
+  } else {
+    toast(data.msg || '上传失败', 'err');
+    input.value = '';
+  }
+}
+
+async function removeAvatar(){
+  const data = await api('/api/profile/avatar', {method:'DELETE'});
+  if(data.code === 200){
+    toast('头像已移除', 'ok');
+    await loadMe();
+    await openProfile();
+  } else {
+    toast(data.msg || '操作失败', 'err');
+  }
+}
+
+async function changePassword(){
+  const oldPwd = $('pfOldPwd').value;
+  const newPwd = $('pfNewPwd').value;
+  const newPwd2 = $('pfNewPwd2').value;
+  if(!oldPwd){ toast('请输入原密码', 'err'); return; }
+  if(!newPwd || newPwd.length < 6 || newPwd.length > 64
+      || !/[A-Za-z]/.test(newPwd) || !/\d/.test(newPwd)){
+    toast('新密码须为 6~64 位，同时包含字母和数字', 'err');
+    return;
+  }
+  if(newPwd !== newPwd2){ toast('两次输入的新密码不一致', 'err'); return; }
+  const data = await apiJson('/api/profile/password', {oldPassword: oldPwd, newPassword: newPwd}, 'PUT');
+  if(data.code === 200){
+    toast('密码已修改，请重新登录', 'ok');
+    closeModal();
+    setTimeout(() => { location.href = '/login.html'; }, 900);
+  } else {
+    toast(data.msg || '修改失败', 'err');
+  }
 }
 function applyRoleUI(){
   const isDriver = ROLE === 'DRIVER';

@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /** 系统管理：电价参数、用户管理、操作日志（所有关键操作写入脱敏审计日志） */
@@ -117,6 +118,7 @@ public class AdminService {
         List<SysUser> filtered = all.stream().filter(u -> {
             if (!kw.isEmpty()) {
                 boolean hit = (u.getUsername() != null && u.getUsername().contains(kw))
+                        || (u.getNickname() != null && u.getNickname().contains(kw))
                         || (u.getRealName() != null && u.getRealName().contains(kw))
                         || (u.getPhone() != null && u.getPhone().contains(kw));
                 if (!hit) return false;
@@ -216,6 +218,7 @@ public class AdminService {
         user.setUsername(username);
         user.setPassword(passwordService.encode(password));
         user.setRealName(realName);
+        user.setNickname(realName);
         user.setPhone(phone.isEmpty() ? null : phone);
         user.setRole(role);
         user.setStationId("STATION_ADMIN".equals(role) ? req.getStationId() : null);
@@ -250,10 +253,11 @@ public class AdminService {
         if (!phone.isEmpty() && !PHONE_PATTERN.matcher(phone).matches()) {
             throw new BizException("手机号格式不正确");
         }
+        Long newStationId = "STATION_ADMIN".equals(role)
+                ? (req.getStationId() == null ? old.getStationId() : req.getStationId()) : null;
         if ("STATION_ADMIN".equals(role)) {
-            Long sid = req.getStationId() == null ? old.getStationId() : req.getStationId();
-            if (sid == null) throw new BizException("站点管理员必须指定所属站点");
-            if (stationMapper.selectById(sid) == null) throw new BizException("所属站点不存在");
+            if (newStationId == null) throw new BizException("站点管理员必须指定所属站点");
+            if (stationMapper.selectById(newStationId) == null) throw new BizException("所属站点不存在");
         }
         if ("PLATFORM_ADMIN".equals(old.getRole()) && !"PLATFORM_ADMIN".equals(role)) {
             long admins = users().stream().filter(u -> "PLATFORM_ADMIN".equals(u.getRole())).count();
@@ -266,8 +270,12 @@ public class AdminService {
         update.setRealName(realName);
         update.setPhone(phone.isEmpty() ? null : phone);
         update.setRole(role);
-        update.setStationId("STATION_ADMIN".equals(role) ? req.getStationId() : null);
+        update.setStationId(newStationId);
         userMapper.updateUser(update);
+        // 角色或所属站点变化后，该用户旧会话中的权限快照不再可信，强制重新登录
+        if (!Objects.equals(old.getRole(), role) || !Objects.equals(old.getStationId(), newStationId)) {
+            userMapper.bumpSessionVersion(id);
+        }
         audit(opId, "修改用户", SecurityUtils.maskAccount(old.getUsername()), ip);
     }
 
@@ -317,6 +325,8 @@ public class AdminService {
         ValidationUtil.checkPassword(newPassword);
         userMapper.updatePassword(id, passwordService.encode(newPassword));
         userMapper.resetLoginFail(u.getUsername());
+        // 管理员重置密码后，该用户所有已登录设备立即失效
+        userMapper.bumpSessionVersion(id);
         audit(opId, "重置密码", SecurityUtils.maskAccount(u.getUsername()), ip);
     }
 

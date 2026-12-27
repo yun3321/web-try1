@@ -14,28 +14,37 @@
         <result property="stationName" column="station_name"/>
         <result property="status" column="status"/>
         <result property="createTime" column="create_time"/>
+        <result property="nickname" column="nickname"/>
+        <result property="avatar" column="avatar"/>
+        <result property="lastLoginTime" column="last_login_time"/>
+        <result property="lastLoginIp" column="last_login_ip"/>
+        <result property="sessionVersion" column="session_version"/>
         <result property="loginFail" column="login_fail"/>
         <result property="lockUntil" column="lock_until"/>
     </resultMap>
 
     <select id="selectByUsername" resultMap="UserMap">
-        SELECT id, username, password, real_name, phone, role,
-               station_id, status, create_time,
+        SELECT id, username, password, real_name, nickname, avatar, phone, role,
+               station_id, status, create_time, last_login_time, last_login_ip,
+               IFNULL(session_version, 1) AS session_version,
                IFNULL(login_fail, 0) AS login_fail, lock_until
         FROM sys_user
         WHERE username = #{username}
     </select>
 
     <select id="selectById" resultMap="UserMap">
-        SELECT id, username, password, real_name, phone, role,
-               station_id, status, create_time,
+        SELECT id, username, password, real_name, nickname, avatar, phone, role,
+               station_id, status, create_time, last_login_time, last_login_ip,
+               IFNULL(session_version, 1) AS session_version,
                IFNULL(login_fail, 0) AS login_fail, lock_until
         FROM sys_user WHERE id = #{id}
     </select>
 
     <select id="selectAll" resultMap="UserMap">
-        SELECT u.id, u.username, u.real_name, u.phone, u.role,
+        SELECT u.id, u.username, u.real_name, u.nickname, u.avatar, u.phone, u.role,
                u.station_id, s.name AS station_name, u.status, u.create_time,
+               u.last_login_time, u.last_login_ip,
+               IFNULL(u.session_version, 1) AS session_version,
                IFNULL(u.login_fail, 0) AS login_fail, u.lock_until
         FROM sys_user u
         LEFT JOIN station s ON u.station_id = s.id
@@ -63,13 +72,13 @@
     </update>
 
     <insert id="insert">
-        INSERT INTO sys_user (username, password, real_name, phone, role, station_id, status, create_time)
-        VALUES (#{username}, #{password}, #{realName}, #{phone}, #{role}, #{stationId}, 1, NOW())
+        INSERT INTO sys_user (username, password, real_name, nickname, phone, role, station_id, status, create_time)
+        VALUES (#{username}, #{password}, #{realName}, #{nickname}, #{phone}, #{role}, #{stationId}, 1, NOW())
     </insert>
 
     <insert id="insertUser" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO sys_user (username, password, real_name, phone, role, station_id, status, create_time)
-        VALUES (#{username}, #{password}, #{realName}, #{phone}, #{role}, #{stationId},
+        INSERT INTO sys_user (username, password, real_name, nickname, phone, role, station_id, status, create_time)
+        VALUES (#{username}, #{password}, #{realName}, #{nickname}, #{phone}, #{role}, #{stationId},
                 COALESCE(#{status}, 1), NOW())
     </insert>
 
@@ -81,6 +90,29 @@
 
     <update id="updateStatus">
         UPDATE sys_user SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <update id="updateProfile">
+        UPDATE sys_user
+        SET nickname = #{nickname}, real_name = #{realName}, phone = #{phone}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateAvatar">
+        UPDATE sys_user SET avatar = #{avatar} WHERE id = #{id}
+    </update>
+
+    <!-- 登录成功：记录最近登录时间/IP，并清空失败锁定状态 -->
+    <update id="recordLogin">
+        UPDATE sys_user
+        SET last_login_time = NOW(), last_login_ip = #{ip},
+            login_fail = 0, lock_until = NULL
+        WHERE username = #{username}
+    </update>
+
+    <!-- 修改密码或管理员调整角色后调用：旧会话版本全部失效 -->
+    <update id="bumpSessionVersion">
+        UPDATE sys_user SET session_version = IFNULL(session_version, 1) + 1 WHERE id = #{id}
     </update>
 
     <delete id="deleteUser">

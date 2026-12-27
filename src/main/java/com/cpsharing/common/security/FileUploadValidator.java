@@ -25,6 +25,18 @@ public class FileUploadValidator {
     private static final Set<String> ALLOWED_MIME = Set.of("image/jpeg", "image/png", "application/pdf");
 
     /**
+     * 头像校验：在通用白名单基础上只允许 jpg/jpeg/png 图片，拒绝 PDF 等其他文件。
+     */
+    public String validateImage(MultipartFile file) {
+        String storedName = validate(file);
+        String ext = getExtension(storedName);
+        if (!"jpg".equals(ext) && !"jpeg".equals(ext) && !"png".equals(ext)) {
+            throw new BizException(400, "头像仅支持 jpg / jpeg / png 图片");
+        }
+        return storedName;
+    }
+
+    /**
      * 校验上传文件，通过后返回安全的落盘文件名（UUID + 合法扩展名）。
      */
     public String validate(MultipartFile file) {

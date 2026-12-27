@@ -13,6 +13,11 @@ public class SysUser {
     private Long stationId;       // 站点管理员所属站点
     private Integer status;       // 1 正常 0 禁用
     private LocalDateTime createTime;
+    private String nickname;        // 昵称（前端展示名，可在个人中心修改）
+    private String avatar;          // 头像文件名
+    private LocalDateTime lastLoginTime;
+    private String lastLoginIp;
+    private Integer sessionVersion; // 会话版本：改密/改角色后递增
     private Integer loginFail;      // 连续失败次数
     private LocalDateTime lockUntil; // 锁定截止时间
     private String stationName;     // 连表带出：站点管理员所属站点名
@@ -41,4 +46,14 @@ public class SysUser {
     public void setLockUntil(LocalDateTime lockUntil) { this.lockUntil = lockUntil; }
     public String getStationName() { return stationName; }
     public void setStationName(String stationName) { this.stationName = stationName; }
+    public String getNickname() { return nickname; }
+    public void setNickname(String nickname) { this.nickname = nickname; }
+    public String getAvatar() { return avatar; }
+    public void setAvatar(String avatar) { this.avatar = avatar; }
+    public LocalDateTime getLastLoginTime() { return lastLoginTime; }
+    public void setLastLoginTime(LocalDateTime lastLoginTime) { this.lastLoginTime = lastLoginTime; }
+    public String getLastLoginIp() { return lastLoginIp; }
+    public void setLastLoginIp(String lastLoginIp) { this.lastLoginIp = lastLoginIp; }
+    public Integer getSessionVersion() { return sessionVersion; }
+    public void setSessionVersion(Integer sessionVersion) { this.sessionVersion = sessionVersion; }
 }

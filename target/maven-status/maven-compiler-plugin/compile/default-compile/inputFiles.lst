@@ -12,7 +12,9 @@ D:\cpsharing\src\main\java\com\cpsharing\common\security\PasswordService.java
 D:\cpsharing\src\main\java\com\cpsharing\common\security\SecurityHeadersFilter.java
 D:\cpsharing\src\main\java\com\cpsharing\common\security\SecurityUtils.java
 D:\cpsharing\src\main\java\com\cpsharing\common\security\SessionUser.java
+D:\cpsharing\src\main\java\com\cpsharing\common\security\SessionValidationFilter.java
 D:\cpsharing\src\main\java\com\cpsharing\common\security\ValidationUtil.java
+D:\cpsharing\src\main\java\com\cpsharing\config\DatabaseBootstrap.java
 D:\cpsharing\src\main\java\com\cpsharing\config\WebConfig.java
 D:\cpsharing\src\main\java\com\cpsharing\controller\AdminController.java
 D:\cpsharing\src\main\java\com\cpsharing\controller\AuthController.java
@@ -22,6 +24,7 @@ D:\cpsharing\src\main\java\com\cpsharing\controller\DeviceController.java
 D:\cpsharing\src\main\java\com\cpsharing\controller\EvalController.java
 D:\cpsharing\src\main\java\com\cpsharing\controller\FaultController.java
 D:\cpsharing\src\main\java\com\cpsharing\controller\GeoController.java
+D:\cpsharing\src\main\java\com\cpsharing\controller\ProfileController.java
 D:\cpsharing\src\main\java\com\cpsharing\controller\ReservationController.java
 D:\cpsharing\src\main\java\com\cpsharing\controller\StationController.java
 D:\cpsharing\src\main\java\com\cpsharing\controller\UploadController.java
@@ -29,6 +32,8 @@ D:\cpsharing\src\main\java\com\cpsharing\CpsharingApplication.java
 D:\cpsharing\src\main\java\com\cpsharing\dto\ChargeRequest.java
 D:\cpsharing\src\main\java\com\cpsharing\dto\DeviceQuery.java
 D:\cpsharing\src\main\java\com\cpsharing\dto\NearbyQuery.java
+D:\cpsharing\src\main\java\com\cpsharing\dto\PasswordChangeRequest.java
+D:\cpsharing\src\main\java\com\cpsharing\dto\ProfileUpdateRequest.java
 D:\cpsharing\src\main\java\com\cpsharing\dto\ReservationRequest.java
 D:\cpsharing\src\main\java\com\cpsharing\dto\StationQuery.java
 D:\cpsharing\src\main\java\com\cpsharing\dto\StopChargeRequest.java
@@ -62,5 +67,6 @@ D:\cpsharing\src\main\java\com\cpsharing\service\EvalService.java
 D:\cpsharing\src\main\java\com\cpsharing\service\FaultService.java
 D:\cpsharing\src\main\java\com\cpsharing\service\GeoService.java
 D:\cpsharing\src\main\java\com\cpsharing\service\PricingHelper.java
+D:\cpsharing\src\main\java\com\cpsharing\service\ProfileService.java
 D:\cpsharing\src\main\java\com\cpsharing\service\ReservationService.java
 D:\cpsharing\src\main\java\com\cpsharing\service\StationService.java

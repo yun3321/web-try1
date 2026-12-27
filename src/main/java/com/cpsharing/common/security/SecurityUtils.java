@@ -15,6 +15,9 @@ public final class SecurityUtils {
     public static final String SESSION_REAL_NAME = "loginName";
     public static final String SESSION_ROLE = "role";
     public static final String SESSION_STATION_ID = "stationId";
+    public static final String SESSION_NICKNAME = "nickname";
+    public static final String SESSION_AVATAR = "avatar";
+    public static final String SESSION_VERSION = "sessionVersion";
     public static final String SESSION_CSRF = "csrfToken";
     public static final String SESSION_CAPTCHA = "captchaCode";
     public static final String SESSION_CAPTCHA_TIME = "captchaTime";

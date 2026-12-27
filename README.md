@@ -24,7 +24,7 @@ D:\cpsharing
 │   │   ├── java/com/cpsharing
 │   │   │   ├── common/       # 统一返回 Result、分页、异常处理、登录拦截器
 │   │   │   ├── config/       # WebConfig（拦截器注册、静态资源）
-│   │   │   ├── controller/   # 9 个 REST 控制器
+│   │   │   ├── controller/   # REST 控制器（含登录、个人中心、业务与上传接口）
 │   │   │   ├── dto/          # 请求/查询参数对象
 │   │   │   ├── entity/       # 9 个实体
 │   │   │   ├── mapper/       # MyBatis Mapper 接口
@@ -55,18 +55,19 @@ username: root
 password: 017210
 ```
 
-`cpsharing` 库已经建好，库里有 11 张表，`spring.sql.init.mode=always` 每次启动会重建表并灌回演示数据。
+`cpsharing` 库已经建好，库里有 11 张表。**默认保留已有数据**：首次启动（库中没有 `sys_user` 表）会自动建表并灌入演示数据；之后启动只补充缺失字段，不会清空账号、订单、评价等数据。
 
-两种初始化方式，任选其一：
+初始化方式：
 
-1. **自动（推荐）**：只要 `cpsharing` 这个库存在，启动时会按 `spring.sql.init.mode=always` 自动执行
-   `schema.sql` + `data.sql`（每次重启都会重置数据）。**应用实际用的是 `src/main/resources/` 下的这两个文件。**
+1. **自动（推荐）**：只要 `cpsharing` 这个库存在，`DatabaseBootstrap` 会在首次启动时执行
+   `schema.sql` + `data.sql`，后续启动只做增量迁移。
 2. **手工**：用 Navicat / SQLyog / 命令行依次执行 `sql/01-create-database.sql`、`sql/02-schema.sql`、`sql/03-data.sql`。
 
-> `sql/02-schema.sql` 已与 `src/main/resources/schema.sql` 同步（`sys_user` 包含
-> `login_fail`、`lock_until` 两列，登录失败锁定功能依赖这两列）。
+> `sql/02-schema.sql` 已与 `src/main/resources/schema.sql` 同步（包含登录失败锁定、
+> 昵称、头像、最近登录、会话版本等字段）。
 >
-> 不想每次启动重置数据，把 `spring.sql.init.mode` 改成 `never`。
+> 如需恢复“每次启动重置演示数据”的旧行为，在 `application.yml` 设置
+> `app.db.reset-on-start: true`；`spring.sql.init.mode` 已改为 `never`，由 `DatabaseBootstrap` 统一控制。
 
 ## 端口
 
@@ -102,11 +103,13 @@ mvn clean package && java -jar target/cpsharing-1.0.0.jar
 - 注册页：<http://localhost:8080/register.html>，公开注册只写入 `role=DRIVER` 的车主账号，管理员账号不开放注册。
 - 注册接口：`POST /api/auth/register`，参数为 `username`、`password`、`realName`、`phone`；密码经 BCrypt 加盐哈希后入库，数据库不存明文。
 - 登录接口：`POST /api/auth/login`，需先通过图形验证码（`GET /api/auth/captcha`）；成功后重建会话，Session 记录 `loginUser`、`username`、`loginName`、`role`、`stationId`，会话 30 分钟超时，不存放密码。
-- 连续失败 5 次锁定 15 分钟；主页通过 `GET /api/auth/me` 读取 Session，右上角显示“姓名（账号 · 角色）”。
+- 连续失败 5 次锁定 15 分钟；主页通过 `GET /api/auth/me` 读取 Session，右上角显示昵称（没有昵称时显示账号，不显示真实姓名/密码）。
 - 所有业务状态变更请求（POST/PUT/PATCH/DELETE）都必须携带会话 CSRF Token（`X-CSRF-Token`），缺失或不一致返回 403。
 - RBAC 拦截器 + `Scope` 站点数据隔离：车主只能访问本人订单/预约/工单，站点管理员只能访问本站数据，系统管理仅平台管理员。
 - 用户列表姓名/手机号脱敏；订单、预约、工单、评价、日志脱敏；新增「导出脱敏订单」CSV（导出记录写入审计日志，且不含手机号）。
 - 上传文件仅允许 jpg/jpeg/png/pdf，校验 MIME 与文件头魔数，单文件不超过 2MB，UUID 重命名落盘。
+- 个人中心：自定义头像（仅 jpg/png、2MB、魔数、尺寸上限）、昵称、真实姓名、手机号；修改密码必须验证原密码，修改后所有设备上的旧会话立即失效；页面展示最近登录时间/IP。
+- 会话版本机制：用户改密、管理员重置密码/调整角色/禁用或删除账号后，旧会话在下一次请求时立即返回 401，需重新登录。
 - 加固措施与实现位置详见 `安全加固说明.md`（身份鉴别、访问控制、注入与脚本防护、敏感信息与文件安全四类）。
 
 ## 已验证（2026-12-05）
@@ -138,3 +141,13 @@ mvn clean package && java -jar target/cpsharing-1.0.0.jar
 - 上传 `.jsp`、伪造 PNG 均被拒绝，合法 PNG 上传成功，超过 2MB 返回明确错误。
 - 脱敏订单导出：平台管理员导出全部、站点管理员只导出本站、车主 403；导出 CSV 中车主姓名脱敏且无手机号。
 - 页面回归：登录页验证码正常显示，主页登录信息、导航、CSRF 请求与评价页 XSS 转义均正常，无 JS 异常。
+
+## 已验证（2026-12-27 个人中心与强制下线）
+
+- 数据库增量迁移：在已有 `mine` 账号的库上补充昵称、头像、最近登录、会话版本等字段，原账号与数据未丢失；`mine` 的顶栏展示名变成账号名 `mine`，不再显示真实姓名栏里的 `cyt017210`。
+- 个人中心：昵称、真实姓名、手机号修改成功；非法昵称（含 `<script>`）返回 400；手机号格式校验生效。
+- 头像：合法 PNG 上传成功并可通过 `/api/profile/avatar` 返回；伪造 PNG 被文件头校验拒绝；头像无公共静态 URL。
+- 修改密码：原密码错误返回 400；原密码正确时新密码以 BCrypt 入库、`session_version` 递增、当前会话立即失效（旧 Cookie 请求返回 401）；使用新密码重新登录成功。
+- 管理员重置密码：目标用户旧会话下一次 API 请求返回 401“登录状态已失效”。
+- 顶栏展示：昵称 `admin` 显示为 `admin`，真实姓名 `平台管理员` 不再作为顶栏展示名；头像上传后顶栏和个人中心均正常显示图片。
+- 页面回归：个人中心弹窗可打开，包含基本资料、修改密码、账号安全/最近登录区域，无 JS 异常。

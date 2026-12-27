@@ -16,4 +16,8 @@ public interface SysLogMapper {
     List<Map<String, Object>> selectFiltered(@Param("keyword") String keyword,
                                              @Param("username") String username,
                                              @Param("limit") Integer limit);
+
+    /** 个人中心：最近登录记录 */
+    List<Map<String, Object>> selectLoginHistory(@Param("userId") Long userId,
+                                                 @Param("limit") Integer limit);
 }

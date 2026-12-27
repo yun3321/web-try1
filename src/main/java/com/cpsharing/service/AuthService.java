@@ -50,9 +50,20 @@ public class AuthService {
      */
     @Transactional(rollbackFor = Exception.class)
     public Long register(String username, String password, String realName, String phone, String ip) {
+        return register(username, password, realName, phone, null, ip);
+    }
+
+    /**
+     * 注册（可选昵称）：昵称只影响前端展示，真实姓名仍供管理员侧脱敏展示。
+     * 昵称为空时默认使用账号名，避免把密码或其他敏感内容误当昵称展示。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long register(String username, String password, String realName, String phone,
+                         String nickname, String ip) {
         username = username == null ? "" : username.trim();
         realName = realName == null ? "" : realName.trim();
         phone = phone == null ? "" : phone.trim();
+        String nick = nickname == null || nickname.trim().isEmpty() ? username : nickname.trim();
         if (!USERNAME_PATTERN.matcher(username).matches()) {
             throw new BizException("账号须以字母开头，4-20 位字母、数字或下划线");
         }
@@ -60,6 +71,8 @@ public class AuthService {
         if (realName.isEmpty() || realName.length() > 50) {
             throw new BizException("请填写真实姓名（不超过 50 个字）");
         }
+        ValidationUtil.checkDisplayName(realName, 50, "姓名");
+        ValidationUtil.checkDisplayName(nick, 30, "昵称");
         if (!PHONE_PATTERN.matcher(phone).matches()) {
             throw new BizException("手机号格式不正确");
         }
@@ -68,7 +81,7 @@ public class AuthService {
         }
         // 密码加盐哈希后入库：BCrypt 内部生成随机盐并并入摘要，任何明文都不落库
         String hashed = passwordService.encode(password);
-        userMapper.insert(username, hashed, realName, phone, DEFAULT_ROLE, null);
+        userMapper.insert(username, hashed, realName, nick, phone, DEFAULT_ROLE, null);
         SysUser saved = userMapper.selectByUsername(username);
         auditService.log(saved.getId(), username, "注册账号", "车主自助注册", ip);
         return saved.getId();
@@ -112,7 +125,7 @@ public class AuthService {
             userMapper.updatePassword(user.getId(), passwordService.encode(password));
         }
 
-        userMapper.resetLoginFail(username);
+        userMapper.recordLogin(username, ip);
         auditService.log(user.getId(), user.getUsername(), "登录系统", "用户登录", ip);
         user.setPassword(null);   // 不把密码（哈希）返回给前端
         return user;

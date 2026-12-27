@@ -28,7 +28,9 @@
     <div id="msg"></div>
     <label for="username">用户名</label>
     <input id="username" placeholder="4-20 位字母、数字或下划线">
-    <label for="realName">姓名</label>
+    <label for="nickname">昵称（登录后显示）</label>
+    <input id="nickname" maxlength="30" placeholder="选填，默认使用账号">
+    <label for="realName">真实姓名</label>
     <input id="realName" placeholder="请输入真实姓名">
     <label for="phone">手机号</label>
     <input id="phone" placeholder="请输入手机号">
@@ -49,6 +51,7 @@
     async function register() {
         const body = {
             username: document.getElementById('username').value.trim(),
+            nickname: document.getElementById('nickname').value.trim(),
             realName: document.getElementById('realName').value.trim(),
             phone: document.getElementById('phone').value.trim(),
             password: document.getElementById('password').value

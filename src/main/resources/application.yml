@@ -32,11 +32,16 @@ spring:
       max-request-size: 2MB
   sql:
     init:
-      # 每次启动都重建表并灌模拟数据；改了 schema.sql / data.sql 重启即可看到效果
-      # 如果不想每次重置数据、想保留页面上录入的内容，把 always 改成 never
-      mode: always
+      # 由 DatabaseBootstrap 统一控制：首次启动自动建表+灌数据，之后只做增量迁移，保留已有数据
+      # 如需每次启动重置演示数据：把 app.db.reset-on-start 设为 true
+      mode: never
       encoding: UTF-8
       separator: ;
+
+# 应用级数据库初始化开关：false=保留已有数据（默认），true=每次启动重置演示数据
+app:
+  db:
+    reset-on-start: false
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml

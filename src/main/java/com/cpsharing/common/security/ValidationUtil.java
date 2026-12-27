@@ -67,6 +67,20 @@ public final class ValidationUtil {
         throw new BizException(400, field + "取值不合法");
     }
 
+    /** 展示名（昵称/真实姓名）：限制长度并拒绝控制字符与尖括号，防止注入 HTML */
+    public static void checkDisplayName(String text, int max, String field) {
+        if (text == null) return;
+        if (text.length() > max) {
+            throw new BizException(400, field + "不能超过 " + max + " 个字");
+        }
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isISOControl(c) || c == '<' || c == '>') {
+                throw new BizException(400, field + "包含非法字符");
+            }
+        }
+    }
+
     /** 文本合法性粗校验：拦截明显的脚本/控制字符，长度受限 */
     public static void checkSafeText(String text, int max, String field) {
         checkLength(text, max, field);

@@ -28,4 +28,12 @@
         ORDER BY id DESC
         LIMIT #{limit}
     </select>
+
+    <select id="selectLoginHistory" resultType="java.util.Map">
+        SELECT ip, action, create_time AS createTime
+        FROM sys_log
+        WHERE user_id = #{userId} AND action = '登录系统'
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
 </mapper>

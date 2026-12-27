@@ -1,9 +1,9 @@
 -- ========== 模拟数据：3 个站点、30 台桩、3 个账号 ==========
 -- 密码为 BCrypt 加盐哈希（明文 123456），数据库不存明文；注册/重置密码时由后端哈希后入库
-INSERT INTO sys_user (username, password, real_name, phone, role, station_id, status) VALUES
-('admin', '$2a$10$xn6581oeFPy5w2HlhW6xueXKVBkr3UkC538HjYMyl2ZxdArrOU3qu', '平台管理员', '13800000001', 'PLATFORM_ADMIN', NULL, 1),
-('zhang', '$2a$10$xn6581oeFPy5w2HlhW6xueXKVBkr3UkC538HjYMyl2ZxdArrOU3qu', '站点管理员张', '13800000002', 'STATION_ADMIN', 1, 1),
-('li',    '$2a$10$xn6581oeFPy5w2HlhW6xueXKVBkr3UkC538HjYMyl2ZxdArrOU3qu', '车主李',       '13800000003', 'DRIVER',         NULL, 1);
+INSERT INTO sys_user (username, password, real_name, nickname, phone, role, station_id, status) VALUES
+('admin', '$2a$10$xn6581oeFPy5w2HlhW6xueXKVBkr3UkC538HjYMyl2ZxdArrOU3qu', '平台管理员', '平台管理员', '13800000001', 'PLATFORM_ADMIN', NULL, 1),
+('zhang', '$2a$10$xn6581oeFPy5w2HlhW6xueXKVBkr3UkC538HjYMyl2ZxdArrOU3qu', '站点管理员张', '张站长', '13800000002', 'STATION_ADMIN', 1, 1),
+('li',    '$2a$10$xn6581oeFPy5w2HlhW6xueXKVBkr3UkC538HjYMyl2ZxdArrOU3qu', '车主李',       '李车主', '13800000003', 'DRIVER',         NULL, 1);
 
 INSERT INTO station (id, name, address, longitude, latitude, operator_name, open_time, status) VALUES
 (1, '西华大学西门充电站', '成都市金牛区土桥金周路999号', 103.976200, 30.730500, '西华能源', '00:00-24:00', 1),
