@@ -138,6 +138,7 @@ spring:
 
 ## 九、常见问题
 
+- IDEA 提示 `JDK '17' 缺失` / 代码全部标红：本项目用本机 JDK 21（`D:\Java`）运行、编译目标仍为 Java 17。若编辑器中仍显示旧状态，执行 `File → Reload All from Disk` 或重新打开项目；也可在 `File → Project Structure → Project → SDK` 选择 21，Language level 保持 17。
 - `Access denied for user 'root'`：`application.yml` 密码不对
 - `Unknown database 'cpsharing'`：执行 `sql/01-create-database.sql`
 - 端口被占用：改 `application.yml` 的 `server.port`
